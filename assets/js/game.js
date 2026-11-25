@@ -171,28 +171,39 @@
       };
 
       const DIFFICULTY = {
-        normal:   { moveSpeed: 3.2, tagRange: 1.65, noTagBack: false, scoreMult: 1.0,  clearBonus: 200, label: 'ふつう' },
-        hard:     { moveSpeed: 3.5, tagRange: 1.75, noTagBack: false, scoreMult: 1.25, clearBonus: 350, label: 'むずかしい' },
-        oni_hard: { moveSpeed: 3.8, tagRange: 1.90, maxOniCount: 6, noTagBack: true,  scoreMult: 1.5,  clearBonus: 500, label: '鬼むず' }
+        normal:   { moveSpeed: 3.2, tagRange: 1.65, noTagBack: false, clearBonus: 30, label: 'ふつう' },
+        hard:     { moveSpeed: 3.5, tagRange: 1.75, noTagBack: false, clearBonus: 45, label: 'むずかしい' },
+        oni_hard: { moveSpeed: 3.8, tagRange: 1.90, maxOniCount: 6, noTagBack: true, clearBonus: 60, label: '鬼むず' }
       };
 
+      const SCORE = {
+        minimum: 1,
+        escapePerSecond: 2,
+        oniPenaltyPerSecond: 1,
+        outsidePenaltyPerSecond: 1,
+        tag: 3,
+        outsideEntryPenalty: 2,
+        outsideGraceSeconds: 3
+      };
+      const BEST_SCORE_KEY = 'jungle_gym_tag_best_v2';
+
       const RANK_TITLES = [
-        '🐣 見習いチャレンジャー', // 0 - 99
-        '🌱 ジムのたんけんか',     // 100 - 199
-        '🐾 ハイハイルーキー',     // 200 - 299
-        '👟 かけっこキッズ',       // 300 - 399
-        '🐒 こざるクライマー',     // 400 - 499
-        '🪜 てつぼうマスター',     // 500 - 599
-        '💨 すりぬけ名人',         // 600 - 699
-        '🦅 たかばのワシ',         // 700 - 799
-        '⚡ スピードスター',       // 800 - 899
-        '🥷 ジャングル忍者',       // 900 - 999
-        '🌟 公園のヒーロー',       // 1000 - 1099
-        '🔥 無敵の逃走王',         // 1100 - 1199
-        '👑 ジムのチャンピオン',   // 1200 - 1299
-        '🐉 空飛ぶドラゴン',       // 1300 - 1399
-        '🏆 伝説の鬼ごっこ神',     // 1400 - 1499
-        '🌈 宇宙一の大達人'        // 1500+
+        [1, '🐣 見習いチャレンジャー'],
+        [10, '🌱 ジムのたんけんか'],
+        [20, '🐾 ハイハイルーキー'],
+        [30, '👟 かけっこキッズ'],
+        [45, '🐒 こざるクライマー'],
+        [60, '🪜 てつぼうマスター'],
+        [75, '💨 すりぬけ名人'],
+        [90, '🦅 たかばのワシ'],
+        [105, '⚡ スピードスター'],
+        [125, '🥷 ジャングル忍者'],
+        [145, '🌟 公園のヒーロー'],
+        [165, '🔥 無敵の逃走王'],
+        [185, '👑 ジムのチャンピオン'],
+        [210, '🐉 空飛ぶドラゴン'],
+        [235, '🏆 伝説の鬼ごっこ神'],
+        [260, '🌈 宇宙一の大達人']
       ];
 
       const RUNNER_PHRASES = ["鬼さんこちら〜", "手の鳴る方へ〜", "つかまえてごらん！", "おそーい！", "届かないよ〜", "こっちだよ〜！", "べーだ！", "つかまらないもんね！", "まだまだだね！", "ぜんぜん平気〜", "おいで〜！", "捕まえられるかな？", "へたくそ〜！", "あっちだよ〜", "のんびりしすぎ！", "追いつけるかな〜？", "余裕だよ〜！", "もっと速く走って！", "ほらほら〜！", "ここだよここ！", "ざんねーん！", "惜しいっ！", "スカッ！", "あーあ、外した！", "今のはセーフ！", "タッチされないよ！", "逃げ切っちゃうぞ！", "勝ったな！", "楽勝〜！", "へっちゃらさ！", "やめて！", "こっち来ないで！", "ひゃー！", "うわっ近い！", "あぶなーい！", "ぎゃー！", "待って待って！", "来ないで〜！", "こわいよー！", "たすけてー！", "うわあああ！", "やばいやばい！", "にげろー！", "ちょっと待って！", "タイム！タイム！", "今のはなし！", "近いってば！", "ひぃぃっ！", "うそでしょ！？", "なんでこっち来るの！", "他の子追ってよ！", "僕じゃないよ！", "私ばっかり狙うな〜！", "しつこいよー！", "もうやだー！", "あっち行って！", "離れてー！", "ドキドキする！", "心臓バクバク！", "ギリギリ！", "セーフセーフ！", "ふぅ〜危なかった", "ひやっとした！", "うわっ後ろだ！", "囲まれた！？", "上まで登っちゃうぞ〜", "てっぺん到着！", "ハイハイで逃げろー！", "鉄棒くぐるぞ！", "落ちないでね〜", "高いところは任せて！", "下に降りるよ〜", "すり抜け大作戦！", "くぐって逃げる！", "上は気持ちいいな〜", "ジャングルジム最高！", "鉄棒つかまって！", "ここから飛べそう！", "登るの速いでしょ！", "下から来てる！？", "上から見下ろしちゃうぞ", "てっぺんは僕の陣地！", "真ん中を突っ切るぞ！", "グルグル作戦だ！", "迷路みたいだね！", "おサルさんみたいでしょ", "するする登れるよ！", "下にもぐっちゃうもんね", "鉄棒がひんやりする", "手がつかれちゃった", "もう一段上へ！", "ひょいっと移動！", "ここなら来れないでしょ", "端っこまで逃げるぞ", "ジムの外はダメだぞ〜", "地面に降りちゃダメ！", "高くてちょっとこわい", "見晴らしいいなぁ", "風がきもちいい！", "ジムの王様だ！", "わーい！", "たのしー！", "えへへ〜", "やったー！", "いくぞー！", "よーいどん！", "びゅーん！", "にんじゃみたいでしょ！", "シュタッ！", "サササッ！", "かくれんぼじゃないよ", "見つかっちゃった！", "バレた！？", "そっち行った！", "あっちに逃げよう", "作戦変更！", "フェイントだよ〜", "だまされたね！", "右と見せかけて左！", "左と見せかけて上！", "くるっとターン！", "よけちゃった！", "ヒラリとかわす！", "足が速いんだぞ！", "スポーツ万能なのだ", "まだまだ元気！", "全然つかれてないよ", "はぁはぁ…ちょっと休憩", "息切れしてきた〜", "あと何秒！？", "時間よ早く進め！", "逃げ切りたい！", "絶対鬼にならない！", "鬼はイヤだよ〜", "ツノ似合ってるよ！", "みんな逃げてー！", "こっち安全だよ！", "あそこに鬼がいるよ！", "気をつけてー！", "ナイス回避！", "公園さいこー！", "夕焼け前に勝つぞ！", "おやつの時間まで遊ぶ！", "ママ見てるかな？", "靴ひも大丈夫かな", "帽子飛ばされそう！", "汗かいちゃった！", "もう一回あそびたい！", "本気出しちゃうよ！", "ラストスパートだ！"];
@@ -217,8 +228,16 @@
       }
 
       function getRankTitle(score) {
-        const idx = Math.min(RANK_TITLES.length - 1, Math.max(0, Math.floor(score / 100)));
-        return RANK_TITLES[idx];
+        for (let i = RANK_TITLES.length - 1; i > 0; i--) {
+          const [minScore, title] = RANK_TITLES[i];
+          if (score >= minScore) return title;
+        }
+        return RANK_TITLES[0][1];
+      }
+
+      function getDisplayedScore() {
+        // Avoid losing a point to fractional-frame rounding at a whole-number score.
+        return Math.floor(state.score + 1e-8);
       }
 
       const state = {
@@ -227,8 +246,9 @@
         timeLeft: 120,
         elapsedTime: 0,
         lastTickSec: 120,
-        score: 0,
+        score: SCORE.minimum,
         bestScore: 0,
+        legacyBestScore: 0,
         escapeTime: 0,
         oniTime: 0,
         outsideTime: 0,
@@ -249,8 +269,8 @@
       };
 
       try {
-        const saved = localStorage.getItem('jungle_gym_tag_best_v1');
-        if (saved) state.bestScore = parseInt(saved, 10) || 0;
+        state.bestScore = parseInt(localStorage.getItem(BEST_SCORE_KEY), 10) || 0;
+        state.legacyBestScore = parseInt(localStorage.getItem('jungle_gym_tag_best_v1'), 10) || 0;
         const savedSens = localStorage.getItem('jungle_gym_tag_sens_v1');
         if (savedSens) state.cameraSensitivity = Math.min(2.5, Math.max(0.4, parseFloat(savedSens) || 1.0));
       } catch (e) {}
@@ -1250,7 +1270,7 @@
 
         if (oniKid.isPlayer) {
           state.tagsLanded++;
-          state.score += Math.round(100 * cfg.scoreMult);
+          state.score += SCORE.tag;
         } else if (other.isPlayer && cfg.maxOniCount) {
           state.timesCaught++;
         } else if (!other.isPlayer) {
@@ -1971,7 +1991,7 @@
         state.timeLeft = 120;
         state.elapsedTime = 0;
         state.lastTickSec = 120;
-        state.score = 0;
+        state.score = SCORE.minimum;
         state.escapeTime = 0;
         state.oniTime = 0;
         state.outsideTime = 0;
@@ -2011,10 +2031,10 @@
         const cfg = getDiffCfg();
         const won = (reason !== 'caught_max') && !player.isOni;
         if (won) state.score += cfg.clearBonus;
-        const finalScore = Math.max(0, Math.floor(state.score));
+        const finalScore = getDisplayedScore();
         if (finalScore > state.bestScore) {
           state.bestScore = finalScore;
-          try { localStorage.setItem('jungle_gym_tag_best_v1', String(state.bestScore)); } catch (e) {}
+          try { localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore)); } catch (e) {}
         }
 
         AudioSys.stopBgm();
@@ -2045,6 +2065,9 @@
         document.getElementById('res-rank-title').textContent = getRankTitle(finalScore);
         document.getElementById('res-score').textContent = `${finalScore}pt`;
         document.getElementById('res-best').textContent = `${state.bestScore}pt`;
+        const legacyBest = document.getElementById('res-legacy-best');
+        legacyBest.hidden = state.legacyBestScore <= 0;
+        if (!legacyBest.hidden) legacyBest.textContent = `旧配点の記録 ${state.legacyBestScore}pt`;
         document.getElementById('res-escape-time').textContent = `${Math.round(state.escapeTime)}秒`;
         document.getElementById('res-oni-time').textContent = `${Math.round(state.oniTime)}秒`;
         document.getElementById('res-tags-label').textContent = cfg.maxOniCount ? 'タッチ成功 / 鬼回数' : 'タッチ成功';
@@ -2059,7 +2082,7 @@
         timerVal.textContent = Math.max(0, Math.ceil(state.timeLeft));
         oniCountPill.hidden = !cfg.maxOniCount;
         if (cfg.maxOniCount) oniCountVal.textContent = `${state.timesCaught}/${cfg.maxOniCount}`;
-        scoreVal.textContent = Math.max(0, Math.floor(state.score));
+        scoreVal.textContent = getDisplayedScore();
         scorePill.style.color = player.isOni ? '#dc2626' : '#1e293b';
 
         if (player.immuneTimer > 0) {
@@ -2069,8 +2092,7 @@
           immuneChip.style.display = 'none';
         }
 
-        const isOutsideGround = state.elapsedTime > 3.0 && !isInsideGymXZ(player.pos.x, player.pos.z, GYM.climbMargin) && player.pos.y <= 0.15;
-        outsideChip.style.display = isOutsideGround ? 'inline-flex' : 'none';
+        outsideChip.style.display = state.wasOutsideGround ? 'inline-flex' : 'none';
 
         if (isFirstPerson()) {
           updateGymMap();
@@ -2431,14 +2453,38 @@
       let lastTime = 0;
       let animFrameId = null;
 
+      function updateScoreForFrame(dt) {
+        if (player.isOni) state.oniTime += dt;
+        else state.escapeTime += dt;
+        const roleRate = player.isOni ? -SCORE.oniPenaltyPerSecond : SCORE.escapePerSecond;
+        let points = dt * roleRate;
+
+        const outsideGround = state.elapsedTime > SCORE.outsideGraceSeconds &&
+          !isInsideGymXZ(player.pos.x, player.pos.z, GYM.climbMargin) && player.pos.y <= 0.15;
+        if (outsideGround) {
+          const outsideDuration = Math.min(dt, state.elapsedTime - SCORE.outsideGraceSeconds);
+          state.outsideTime += outsideDuration;
+          // Count each second of time penalty once, even if the player is both oni and outside.
+          if (!player.isOni) points -= outsideDuration * SCORE.outsidePenaltyPerSecond;
+          if (!state.wasOutsideGround) {
+            state.outsideCount++;
+            points -= SCORE.outsideEntryPenalty;
+            AudioSys.playOutsideWarn();
+          }
+        }
+        state.wasOutsideGround = outsideGround;
+        state.score = Math.max(SCORE.minimum, state.score + points);
+      }
+
       function animate(now) {
         animFrameId = requestAnimationFrame(animate);
         const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
         lastTime = now;
 
         if (state.phase === 'playing') {
-          state.timeLeft -= dt;
-          state.elapsedTime += dt;
+          const roundDt = Math.min(dt, state.timeLeft);
+          state.timeLeft -= roundDt;
+          state.elapsedTime += roundDt;
           if (state.tagLockTimer > 0) state.tagLockTimer = Math.max(0, state.tagLockTimer - dt);
 
           // Countdown tick in last 10 seconds
@@ -2458,30 +2504,7 @@
             }
           });
 
-          const diffCfg = DIFFICULTY[state.difficulty] || DIFFICULTY.normal;
-          if (!player.isOni) {
-            state.escapeTime += dt;
-            // 逃げ時間: 基本+5pt/秒、高さに応じて最大1.6倍、さらに難易度倍率を適用
-            const heightBonus = 1 + (player.pos.y / GYM.maxY) * 0.6;
-            state.score += dt * 5 * heightBonus * diffCfg.scoreMult;
-          } else {
-            state.oniTime += dt;
-            // 鬼時間: -10pt/秒
-            state.score = Math.max(0, state.score - dt * 10);
-          }
-
-          // スタートから3秒以降、ジャングルジムの外側の地面に降りている時間・回数は減点
-          const isOutsideGround = state.elapsedTime > 3.0 && !isInsideGymXZ(player.pos.x, player.pos.z, GYM.climbMargin) && player.pos.y <= 0.15;
-          if (isOutsideGround) {
-            state.outsideTime += dt;
-            state.score = Math.max(0, state.score - dt * 10);
-            if (!state.wasOutsideGround) {
-              state.outsideCount++;
-              state.score = Math.max(0, state.score - 25);
-              AudioSys.playOutsideWarn();
-            }
-          }
-          state.wasOutsideGround = isOutsideGround;
+          updateScoreForFrame(roundDt);
 
           updatePlayer(dt);
           for (let i = 1; i < kids.length; i++) {

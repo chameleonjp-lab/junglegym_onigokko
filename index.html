@@ -22,7 +22,7 @@
           <div id="role-badge" class="hud-pill runner">🏃 逃げ側</div>
           <div class="hud-pill">⏱ <span id="timer-val">120</span>秒</div>
           <div class="hud-pill" id="oni-count-pill" aria-label="自分が鬼になった回数" hidden>👹 <span id="oni-count-val">0/6</span></div>
-          <div class="hud-pill" id="score-pill">⭐ <span id="score-val">0</span></div>
+          <div class="hud-pill" id="score-pill">⭐ <span id="score-val">1</span></div>
         </div>
         <!-- Sub HUD -->
         <div id="sub-hud">
@@ -124,8 +124,8 @@
             <div class="guide-box-desc">最初は<strong>逃げる側</strong>でスタート！鬼（赤い帽子と服・ツノ）に捕まると鬼になり、<strong>タッチボタン</strong>（PC: 左クリック / Enter）が出現します。タッチした側は逃げる側に戻り、<strong>5秒間グレーになって無敵</strong>です（次の鬼交代で解除）。</div>
           </div>
           <div class="guide-box full" style="background:#eff6ff;border-color:#bfdbfe;">
-            <div class="guide-box-title">📊 スコア配分 &amp; 100pt称号</div>
-            <div class="guide-box-desc">逃げ +5〜8pt/秒(高所UP) ・ タッチ +100pt ・ 逃げ切り +200〜500ptに難易度倍率(×1.0 / ×1.25 / ×1.5)！鬼時間は -10pt/秒、開始3秒後にジム外の地面へ降りると -25pt＆-10pt/秒。<strong>100ptごとに称号がランクアップ</strong>します。</div>
+            <div class="guide-box-title">📊 スコアと称号</div>
+            <div class="guide-box-desc">逃げると1秒ごとに<strong>+2pt</strong>、鬼の間は1秒ごとに<strong>−1pt</strong>。タッチ成功は1回<strong>+3pt</strong>。開始3秒後から、ジムの外の地面へ出ると1回<strong>−2pt</strong>です。逃げる側は外にいる間も1秒ごとに<strong>−1pt</strong>されます。<br>スコアは最低1pt。逃げ切ると、ふつうで+30pt、むずかしいで+45pt、鬼むずで+60pt。10ptから称号が上がり、最高の称号は260ptです。</div>
           </div>
           <div class="guide-box full" style="background:#fff7ed;border-color:#fed7aa;">
             <div class="guide-box-title">🔥 難易度ごとの特徴</div>
@@ -192,18 +192,19 @@
         <p id="result-sub" class="modal-sub">ジャングルジムの達人だ！</p>
 
         <div class="rank-title-box">
-          <div class="rank-title-label">🏅 獲得した称号（100pt単位）</div>
+          <div class="rank-title-label">🏅 獲得した称号</div>
           <div class="rank-title-name" id="res-rank-title">🐣 見習いチャレンジャー</div>
         </div>
 
         <div class="stats-grid">
           <div class="stat-card">
             <div class="stat-label">スコア</div>
-            <div class="stat-val" id="res-score">0</div>
+            <div class="stat-val" id="res-score">1pt</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">ハイスコア</div>
             <div class="stat-val" id="res-best">0</div>
+            <div class="stat-label" id="res-legacy-best" hidden></div>
           </div>
           <div class="stat-card">
             <div class="stat-label">逃げた時間 (加点)</div>
@@ -229,6 +230,6 @@
     </div>
   </div>
 
-  <script src="./assets/js/game.js?v=3"></script>
+  <script src="./assets/js/game.js?v=4"></script>
 </body>
 </html>
