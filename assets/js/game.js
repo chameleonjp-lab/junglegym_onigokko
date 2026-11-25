@@ -158,6 +158,7 @@
       // 2. Game Constants & State
       // ============================================================
       const REACH_DURATION = 0.42;
+      const FIRST_PERSON_REST_REACH = 0.65;
 
       const GYM = {
         cells: 4,          // 4x4 grid of cubes -> 5x5 poles
@@ -170,28 +171,39 @@
       };
 
       const DIFFICULTY = {
-        normal:   { moveSpeed: 3.2, tagRange: 1.65, maxOniCount: 5, noTagBack: false, scoreMult: 1.0,  clearBonus: 200, label: 'ふつう' },
-        hard:     { moveSpeed: 3.5, tagRange: 1.75, maxOniCount: 4, noTagBack: false, scoreMult: 1.25, clearBonus: 350, label: 'むずかしい' },
-        oni_hard: { moveSpeed: 3.8, tagRange: 1.90, maxOniCount: 6, noTagBack: true,  scoreMult: 1.5,  clearBonus: 500, label: '鬼むず' }
+        normal:   { moveSpeed: 3.2, tagRange: 1.65, noTagBack: false, clearBonus: 30, label: 'ふつう' },
+        hard:     { moveSpeed: 3.5, tagRange: 1.75, noTagBack: false, clearBonus: 45, label: 'むずかしい' },
+        oni_hard: { moveSpeed: 3.8, tagRange: 1.90, maxOniCount: 6, noTagBack: true, clearBonus: 60, label: '鬼むず' }
       };
 
+      const SCORE = {
+        minimum: 1,
+        escapePerSecond: 2,
+        oniPenaltyPerSecond: 1,
+        outsidePenaltyPerSecond: 1,
+        tag: 3,
+        outsideEntryPenalty: 2,
+        outsideGraceSeconds: 3
+      };
+      const BEST_SCORE_KEY = 'jungle_gym_tag_best_v2';
+
       const RANK_TITLES = [
-        '🐣 見習いチャレンジャー', // 0 - 99
-        '🌱 ジムのたんけんか',     // 100 - 199
-        '🐾 ハイハイルーキー',     // 200 - 299
-        '👟 かけっこキッズ',       // 300 - 399
-        '🐒 こざるクライマー',     // 400 - 499
-        '🪜 てつぼうマスター',     // 500 - 599
-        '💨 すりぬけ名人',         // 600 - 699
-        '🦅 たかばのワシ',         // 700 - 799
-        '⚡ スピードスター',       // 800 - 899
-        '🥷 ジャングル忍者',       // 900 - 999
-        '🌟 公園のヒーロー',       // 1000 - 1099
-        '🔥 無敵の逃走王',         // 1100 - 1199
-        '👑 ジムのチャンピオン',   // 1200 - 1299
-        '🐉 空飛ぶドラゴン',       // 1300 - 1399
-        '🏆 伝説の鬼ごっこ神',     // 1400 - 1499
-        '🌈 宇宙一の大達人'        // 1500+
+        [1, '🐣 見習いチャレンジャー'],
+        [10, '🌱 ジムのたんけんか'],
+        [20, '🐾 ハイハイルーキー'],
+        [30, '👟 かけっこキッズ'],
+        [45, '🐒 こざるクライマー'],
+        [60, '🪜 てつぼうマスター'],
+        [75, '💨 すりぬけ名人'],
+        [90, '🦅 たかばのワシ'],
+        [105, '⚡ スピードスター'],
+        [125, '🥷 ジャングル忍者'],
+        [145, '🌟 公園のヒーロー'],
+        [165, '🔥 無敵の逃走王'],
+        [185, '👑 ジムのチャンピオン'],
+        [210, '🐉 空飛ぶドラゴン'],
+        [235, '🏆 伝説の鬼ごっこ神'],
+        [260, '🌈 宇宙一の大達人']
       ];
 
       const RUNNER_PHRASES = ["鬼さんこちら〜", "手の鳴る方へ〜", "つかまえてごらん！", "おそーい！", "届かないよ〜", "こっちだよ〜！", "べーだ！", "つかまらないもんね！", "まだまだだね！", "ぜんぜん平気〜", "おいで〜！", "捕まえられるかな？", "へたくそ〜！", "あっちだよ〜", "のんびりしすぎ！", "追いつけるかな〜？", "余裕だよ〜！", "もっと速く走って！", "ほらほら〜！", "ここだよここ！", "ざんねーん！", "惜しいっ！", "スカッ！", "あーあ、外した！", "今のはセーフ！", "タッチされないよ！", "逃げ切っちゃうぞ！", "勝ったな！", "楽勝〜！", "へっちゃらさ！", "やめて！", "こっち来ないで！", "ひゃー！", "うわっ近い！", "あぶなーい！", "ぎゃー！", "待って待って！", "来ないで〜！", "こわいよー！", "たすけてー！", "うわあああ！", "やばいやばい！", "にげろー！", "ちょっと待って！", "タイム！タイム！", "今のはなし！", "近いってば！", "ひぃぃっ！", "うそでしょ！？", "なんでこっち来るの！", "他の子追ってよ！", "僕じゃないよ！", "私ばっかり狙うな〜！", "しつこいよー！", "もうやだー！", "あっち行って！", "離れてー！", "ドキドキする！", "心臓バクバク！", "ギリギリ！", "セーフセーフ！", "ふぅ〜危なかった", "ひやっとした！", "うわっ後ろだ！", "囲まれた！？", "上まで登っちゃうぞ〜", "てっぺん到着！", "ハイハイで逃げろー！", "鉄棒くぐるぞ！", "落ちないでね〜", "高いところは任せて！", "下に降りるよ〜", "すり抜け大作戦！", "くぐって逃げる！", "上は気持ちいいな〜", "ジャングルジム最高！", "鉄棒つかまって！", "ここから飛べそう！", "登るの速いでしょ！", "下から来てる！？", "上から見下ろしちゃうぞ", "てっぺんは僕の陣地！", "真ん中を突っ切るぞ！", "グルグル作戦だ！", "迷路みたいだね！", "おサルさんみたいでしょ", "するする登れるよ！", "下にもぐっちゃうもんね", "鉄棒がひんやりする", "手がつかれちゃった", "もう一段上へ！", "ひょいっと移動！", "ここなら来れないでしょ", "端っこまで逃げるぞ", "ジムの外はダメだぞ〜", "地面に降りちゃダメ！", "高くてちょっとこわい", "見晴らしいいなぁ", "風がきもちいい！", "ジムの王様だ！", "わーい！", "たのしー！", "えへへ〜", "やったー！", "いくぞー！", "よーいどん！", "びゅーん！", "にんじゃみたいでしょ！", "シュタッ！", "サササッ！", "かくれんぼじゃないよ", "見つかっちゃった！", "バレた！？", "そっち行った！", "あっちに逃げよう", "作戦変更！", "フェイントだよ〜", "だまされたね！", "右と見せかけて左！", "左と見せかけて上！", "くるっとターン！", "よけちゃった！", "ヒラリとかわす！", "足が速いんだぞ！", "スポーツ万能なのだ", "まだまだ元気！", "全然つかれてないよ", "はぁはぁ…ちょっと休憩", "息切れしてきた〜", "あと何秒！？", "時間よ早く進め！", "逃げ切りたい！", "絶対鬼にならない！", "鬼はイヤだよ〜", "ツノ似合ってるよ！", "みんな逃げてー！", "こっち安全だよ！", "あそこに鬼がいるよ！", "気をつけてー！", "ナイス回避！", "公園さいこー！", "夕焼け前に勝つぞ！", "おやつの時間まで遊ぶ！", "ママ見てるかな？", "靴ひも大丈夫かな", "帽子飛ばされそう！", "汗かいちゃった！", "もう一回あそびたい！", "本気出しちゃうよ！", "ラストスパートだ！"];
@@ -216,8 +228,16 @@
       }
 
       function getRankTitle(score) {
-        const idx = Math.min(RANK_TITLES.length - 1, Math.max(0, Math.floor(score / 100)));
-        return RANK_TITLES[idx];
+        for (let i = RANK_TITLES.length - 1; i > 0; i--) {
+          const [minScore, title] = RANK_TITLES[i];
+          if (score >= minScore) return title;
+        }
+        return RANK_TITLES[0][1];
+      }
+
+      function getDisplayedScore() {
+        // Avoid losing a point to fractional-frame rounding at a whole-number score.
+        return Math.floor(state.score + 1e-8);
       }
 
       const state = {
@@ -226,8 +246,9 @@
         timeLeft: 120,
         elapsedTime: 0,
         lastTickSec: 120,
-        score: 0,
+        score: SCORE.minimum,
         bestScore: 0,
+        legacyBestScore: 0,
         escapeTime: 0,
         oniTime: 0,
         outsideTime: 0,
@@ -248,8 +269,8 @@
       };
 
       try {
-        const saved = localStorage.getItem('jungle_gym_tag_best_v1');
-        if (saved) state.bestScore = parseInt(saved, 10) || 0;
+        state.bestScore = parseInt(localStorage.getItem(BEST_SCORE_KEY), 10) || 0;
+        state.legacyBestScore = parseInt(localStorage.getItem('jungle_gym_tag_best_v1'), 10) || 0;
         const savedSens = localStorage.getItem('jungle_gym_tag_sens_v1');
         if (savedSens) state.cameraSensitivity = Math.min(2.5, Math.max(0.4, parseFloat(savedSens) || 1.0));
       } catch (e) {}
@@ -324,6 +345,7 @@
       // ============================================================
       // 4. Build Park & 3D Jungle Gym
       // ============================================================
+      const gymMapLines = [];
       function buildEnvironment() {
         // Grass meadow
         const grassGeo = new THREE.CircleGeometry(46, 48);
@@ -390,6 +412,7 @@
           for (let iz = 0; iz <= GYM.cells; iz++) {
             const x = -GYM.halfSpan + ix * GYM.step;
             const z = -GYM.halfSpan + iz * GYM.step;
+            gymMapLines.push([x, 0, z, x, GYM.maxY, z, '#6499dd']);
             dummy.position.set(x, GYM.maxY / 2, z);
             dummy.rotation.set(0, 0, 0);
             dummy.updateMatrix();
@@ -410,9 +433,11 @@
         for (let iy = 1; iy <= GYM.levels; iy++) {
           const y = iy * GYM.step;
           tmpColor.setHex(levelColors[(iy - 1) % levelColors.length]);
+          const mapColor = '#' + tmpColor.getHexString();
 
           for (let iz = 0; iz <= GYM.cells; iz++) {
             const z = -GYM.halfSpan + iz * GYM.step;
+            gymMapLines.push([-GYM.halfSpan, y, z, GYM.halfSpan, y, z, mapColor]);
             dummy.position.set(0, y, z);
             dummy.rotation.set(0, 0, Math.PI / 2);
             dummy.updateMatrix();
@@ -423,6 +448,7 @@
 
           for (let ix = 0; ix <= GYM.cells; ix++) {
             const x = -GYM.halfSpan + ix * GYM.step;
+            gymMapLines.push([x, y, -GYM.halfSpan, x, y, GYM.halfSpan, mapColor]);
             dummy.position.set(x, y, 0);
             dummy.rotation.set(Math.PI / 2, 0, 0);
             dummy.updateMatrix();
@@ -743,9 +769,11 @@
 
       // 一人称視点用の右手（鬼のタッチ演出用）
       const fpHandGroup = new THREE.Group();
+      const fpArmRestLength = 0.42;
+      const fpArmForward = new THREE.Vector3(0, 0, -1);
       const fpSleeveMat = new THREE.MeshLambertMaterial({ color: 0x2563eb });
       const fpSkinMat = new THREE.MeshLambertMaterial({ color: 0xffd5b8 });
-      const fpArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.42, 10), fpSleeveMat);
+      const fpArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, fpArmRestLength, 10), fpSleeveMat);
       fpArm.rotation.x = Math.PI / 2;
       fpArm.position.set(0, 0, -0.15);
       fpHandGroup.add(fpArm);
@@ -788,21 +816,164 @@
       const hudEl = document.getElementById('hud');
       let cachedHudBottom = 86;
       function refreshHudMetrics() {
-        if (hudEl) {
-          const b = Math.ceil(hudEl.getBoundingClientRect().bottom);
-          if (b > 20) cachedHudBottom = b;
+        const bottom = Math.ceil(hudEl.getBoundingClientRect().bottom);
+        if (bottom > 20 && bottom !== cachedHudBottom) {
+          cachedHudBottom = bottom;
+          container.style.setProperty('--hud-bottom', `${bottom}px`);
         }
       }
       const roleBadge = document.getElementById('role-badge');
       const timerVal = document.getElementById('timer-val');
+      const oniCountPill = document.getElementById('oni-count-pill');
       const oniCountVal = document.getElementById('oni-count-val');
-      const oniMaxVal = document.getElementById('oni-max-val');
       const scoreVal = document.getElementById('score-val');
       const scorePill = document.getElementById('score-pill');
       const heightChip = document.getElementById('height-chip');
       const targetChip = document.getElementById('target-chip');
       const immuneChip = document.getElementById('immune-chip');
       const outsideChip = document.getElementById('outside-chip');
+      const gymMap = document.getElementById('gym-map');
+      const gymMapCanvas = document.getElementById('gym-map-canvas');
+      const gymMapCtx = gymMapCanvas.getContext('2d');
+      const gymMapRoster = document.getElementById('gym-map-roster');
+      const gymMapPlayers = kids.map((kid, index) => {
+        const row = document.createElement('li');
+        row.className = 'gym-map-player';
+        const number = document.createElement('span');
+        number.className = 'gym-map-number';
+        number.textContent = index + 1;
+        const name = document.createElement('span');
+        name.textContent = kid.name;
+        const height = document.createElement('span');
+        height.className = 'gym-map-height';
+        row.append(number, name, height);
+        gymMapRoster.appendChild(row);
+        return { kid, row, number, name, height };
+      });
+      let gymMapBackground;
+
+      function projectGymMap(x, y, z) {
+        return { x: 144 + (x - z) * 9.7, y: 160 + (x + z) * 5.05 - y * 15 };
+      }
+
+      function strokeMapLine(ctx, from, to) {
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
+        ctx.stroke();
+      }
+
+      function drawGymMapBackground() {
+        const background = document.createElement('canvas');
+        background.width = gymMapCanvas.width;
+        background.height = gymMapCanvas.height;
+        const ctx = background.getContext('2d');
+        const ground = projectGymMap(0, 0, 0);
+        const radius = GYM.parkRadius * Math.SQRT2;
+        ctx.beginPath();
+        ctx.ellipse(ground.x, ground.y, radius * 9.7, radius * 5.05, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#223950';
+        ctx.fill();
+        ctx.strokeStyle = '#667f98';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        for (const [x1, y1, z1, x2, y2, z2, color] of gymMapLines) {
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = y1 === y2 ? 0.78 : 0.55;
+          strokeMapLine(ctx, projectGymMap(x1, y1, z1), projectGymMap(x2, y2, z2));
+        }
+        return background;
+      }
+
+      // When players overlap in this view, keep every number readable and draw a line to its real position.
+      const gymMapLabelOffsets = [[0, 0], [26, 0], [-26, 0], [0, -26], [0, 26], [25, -25], [-25, -25], [25, 25], [-25, 25]];
+
+      function updateGymMap() {
+        if (gymMap.hidden) return;
+        if (gymMapCtx) {
+          gymMapBackground ||= drawGymMapBackground();
+          gymMapCtx.clearRect(0, 0, gymMapCanvas.width, gymMapCanvas.height);
+          gymMapCtx.drawImage(gymMapBackground, 0, 0);
+        }
+        const markers = [];
+        for (const { kid, row, number, name, height } of gymMapPlayers) {
+          const blocked = player.isOni && kid === player.noTagBackTarget;
+          const role = kid.isOni ? 'oni' : blocked ? 'blocked' : kid.immuneTimer > 0 ? 'immune' : 'runner';
+          let color = kid.isPlayer ? '#60a5fa' : kid.baseHexColor;
+          if (kid.isOni) color = '#fb7777';
+          if (role === 'blocked' || role === 'immune') color = '#b5c3d5';
+          const displayName = kid.name + (kid.isOni ? ' 鬼' : blocked ? ' 返し×' : '');
+          const level = kid.pos.y < 0.25 ? '地上' : `${Math.floor(kid.pos.y / GYM.step) + 1}段`;
+          if (row.dataset.role !== role) {
+            row.dataset.role = role;
+            number.style.setProperty('--marker-color', color);
+            name.textContent = displayName;
+            name.setAttribute('aria-label', kid.name + (kid.isOni ? '、鬼' : blocked ? '、タッチ返し不可' : role === 'immune' ? '、無敵' : ''));
+            name.title = blocked ? 'タッチ返し不可' : role === 'immune' ? '無敵' : '';
+          }
+          if (height.textContent !== level) height.textContent = level;
+
+          const point = projectGymMap(kid.pos.x, kid.pos.y, kid.pos.z);
+          let label = point;
+          for (const [dx, dy] of gymMapLabelOffsets) {
+            const x = Math.max(13, Math.min(gymMapCanvas.width - 13, point.x + dx));
+            const y = Math.max(13, Math.min(gymMapCanvas.height - 13, point.y + dy));
+            if (markers.every(marker => Math.hypot(marker.label.x - x, marker.label.y - y) >= 24)) {
+              label = { x, y };
+              break;
+            }
+          }
+          markers.push({ kid, point, label, color, number: number.textContent });
+        }
+        if (!gymMapCtx) return;
+
+        for (const { kid, point, label, color } of markers) {
+          const ground = projectGymMap(kid.pos.x, 0, kid.pos.z);
+          gymMapCtx.strokeStyle = color;
+          gymMapCtx.lineWidth = 2;
+          gymMapCtx.globalAlpha = 0.65;
+          strokeMapLine(gymMapCtx, ground, point);
+          gymMapCtx.globalAlpha = 1;
+          strokeMapLine(gymMapCtx, point, label);
+          if (kid.isPlayer) {
+            const facingX = -Math.sin(state.cameraYaw);
+            const facingZ = -Math.cos(state.cameraYaw);
+            const facingPoint = projectGymMap(kid.pos.x + facingX, kid.pos.y, kid.pos.z + facingZ);
+            const angle = Math.atan2(facingPoint.y - point.y, facingPoint.x - point.x);
+            gymMapCtx.save();
+            gymMapCtx.translate(point.x, point.y);
+            gymMapCtx.rotate(angle);
+            gymMapCtx.fillStyle = color;
+            gymMapCtx.beginPath();
+            gymMapCtx.moveTo(23, 0);
+            gymMapCtx.lineTo(9, -6);
+            gymMapCtx.lineTo(9, 6);
+            gymMapCtx.fill();
+            gymMapCtx.restore();
+          }
+        }
+        gymMapCtx.textAlign = 'center';
+        gymMapCtx.textBaseline = 'middle';
+        gymMapCtx.font = 'bold 18px system-ui, sans-serif';
+        for (const { label, color, number, kid } of markers) {
+          gymMapCtx.beginPath();
+          gymMapCtx.arc(label.x, label.y, 11.5, 0, Math.PI * 2);
+          gymMapCtx.fillStyle = color;
+          gymMapCtx.fill();
+          gymMapCtx.strokeStyle = kid.isOni || kid.isPlayer ? '#fff' : '#101828';
+          gymMapCtx.lineWidth = 2.5;
+          gymMapCtx.stroke();
+          gymMapCtx.fillStyle = '#101828';
+          gymMapCtx.fillText(number, label.x, label.y);
+        }
+      }
+
+      function updateGymMapVisibility() {
+        gymMap.hidden = !isFirstPerson() || state.phase === 'title' || state.phase === 'result';
+        container.classList.toggle('oni-hard-mode', !gymMap.hidden);
+      }
+
       const speechBubblesContainer = document.getElementById('speech-bubbles');
       const speechBubbleEls = {};
       kids.forEach(k => {
@@ -924,27 +1095,59 @@
       // ============================================================
       // 8. Reach / Touch Action (Hands Stretching)
       // ============================================================
-      function findNearestValidTarget(oniKid, maxDist = 4.0) {
-        const cfg = getDiffCfg();
+      function isTagBlocked(oniKid, target) {
+        return target.immuneTimer > 0 || oniKid.noTagBackTarget === target;
+      }
+
+      function tagCenterHeight(kid) {
+        return kid.isCrawling ? 0.45 : 0.75;
+      }
+
+      function reachProgress(kid) {
+        // Keep full extension for a few frames so the range is consistent at lower frame rates.
+        return Math.min(1, Math.sin(Math.PI * (1 - kid.reachTimer / REACH_DURATION)) / 0.96);
+      }
+
+      function firstPersonReachDistance(progress) {
+        return FIRST_PERSON_REST_REACH + progress * (getDiffCfg().tagRange - FIRST_PERSON_REST_REACH);
+      }
+
+      function findFirstPersonTagTarget(blockedOnly = false) {
+        const forwardX = -Math.sin(state.cameraYaw);
+        const forwardZ = -Math.cos(state.cameraYaw);
+        const verticalSlope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const horizontalSlope = verticalSlope * camera.aspect;
+        const shoulderY = player.pos.y + tagCenterHeight(player);
         let nearest = null;
-        let bestScore = Infinity;
-        const useFrontBias = oniKid.isPlayer && isFirstPerson();
-        const fwdX = -Math.sin(state.cameraYaw);
-        const fwdZ = -Math.cos(state.cameraYaw);
+        let minDistance = getDiffCfg().tagRange;
 
         for (const other of kids) {
-          if (other === oniKid) continue;
-          if (other.immuneTimer > 0) continue;
-          if (cfg.noTagBack && oniKid.noTagBackTarget === other) continue;
-          const d = oniKid.pos.distanceTo(other.pos);
-          if (d >= maxDist) continue;
-          let score = d;
-          if (useFrontBias && d > 0.05) {
-            const dot = ((other.pos.x - oniKid.pos.x) * fwdX + (other.pos.z - oniKid.pos.z) * fwdZ) / d;
-            if (dot < 0) score += 1.5; // カメラ前方の相手を優先
-          }
-          if (score < bestScore) {
-            bestScore = score;
+          if (other === player || other.isOni || isTagBlocked(player, other) !== blockedOnly) continue;
+          const dx = other.pos.x - player.pos.x;
+          const dy = other.pos.y + tagCenterHeight(other) - shoulderY;
+          const dz = other.pos.z - player.pos.z;
+          const forward = dx * forwardX + dz * forwardZ;
+          const sideways = dx * -forwardZ + dz * forwardX;
+          // Give the torso a small margin at the edges of the view and across small changes in height.
+          if (forward < 0 || Math.abs(sideways) > forward * horizontalSlope + 0.22) continue;
+          if (Math.abs(dy) > Math.min(0.75, forward * verticalSlope + 0.28)) continue;
+          const distance = Math.hypot(dx, dy, dz);
+          if (distance > minDistance) continue;
+          nearest = { kid: other, dx, dy, dz, distance };
+          minDistance = distance;
+        }
+        return nearest;
+      }
+
+      function findNearestValidTarget(oniKid, maxDist = 4.0) {
+        let nearest = null;
+        let minDistance = maxDist;
+
+        for (const other of kids) {
+          if (other === oniKid || isTagBlocked(oniKid, other)) continue;
+          const distance = oniKid.pos.distanceTo(other.pos);
+          if (distance < minDistance) {
+            minDistance = distance;
             nearest = other;
           }
         }
@@ -952,13 +1155,13 @@
       }
 
       function triggerReach(kid) {
-        if (kid.reachCooldown > 0 || !kid.isOni) return;
+        if (kid.reachCooldown > 0 || !kid.isOni || state.phase !== 'playing') return;
         const cfg = getDiffCfg();
         kid.reachTimer = REACH_DURATION;
         kid.reachCooldown = 0.55;
 
-        // 射程距離は変えず、近くのタッチ可能な相手の3D中心方向へ正確に手を伸ばす
-        const target = findNearestValidTarget(kid, 5.0);
+        const firstPerson = kid.isPlayer && isFirstPerson();
+        const target = firstPerson ? null : findNearestValidTarget(kid, 5.0);
         kid.reachTarget = target;
         const oniShoulderY = kid.isCrawling ? 0.45 : 0.78;
         if (target) {
@@ -971,9 +1174,7 @@
           if (dir.lengthSq() > 0.0001) {
             dir.normalize();
             kid.reachDir.copy(dir);
-            if (!kid.isPlayer || !isFirstPerson()) {
-              kid.yaw = Math.atan2(dir.x, dir.z);
-            }
+            kid.yaw = Math.atan2(dir.x, dir.z);
           } else {
             kid.reachDir.set(Math.sin(kid.yaw), 0, Math.cos(kid.yaw));
           }
@@ -987,7 +1188,13 @@
           setTimeout(() => touchBtn.classList.remove('pressed'), 140);
           // 押した瞬間にも即時判定を実行
           const hit = checkTagHit(kid);
-          if (!hit) {
+          if (!hit && firstPerson && !kid.reachTarget) {
+            const blocked = findFirstPersonTagTarget(true)?.kid;
+            if (blocked) {
+              showBanner(kid.noTagBackTarget === blocked ? `🚫 ${blocked.name}へはタッチ返し禁止！` : `🛡️ ${blocked.name}は無敵中！`, true);
+              AudioSys.playBlocked();
+            }
+          } else if (!hit && !firstPerson) {
             // 近くに「タッチ返し禁止」または「無敵」の子がいた場合は分かりやすく通知
             for (const other of kids) {
               if (other === kid) continue;
@@ -1008,11 +1215,24 @@
       }
 
       function checkTagHit(oniKid) {
-        if (state.tagLockTimer > 0 || state.phase !== 'playing') return false;
+        if (!oniKid.isOni || state.phase !== 'playing') return false;
+        if (oniKid.isPlayer && isFirstPerson()) {
+          const target = findFirstPersonTagTarget();
+          oniKid.reachTarget = target?.kid || null;
+          if (target && target.distance > 0.0001) {
+            oniKid.reachDir.set(target.dx, target.dy, target.dz).divideScalar(target.distance);
+          } else {
+            oniKid.reachDir.set(-Math.sin(state.cameraYaw), 0, -Math.cos(state.cameraYaw));
+          }
+          if (!target || state.tagLockTimer > 0 || target.distance > firstPersonReachDistance(reachProgress(oniKid))) return false;
+          applyTag(oniKid, target.kid);
+          return true;
+        }
+        if (state.tagLockTimer > 0) return false;
         const cfg = getDiffCfg();
         const oniShoulderY = oniKid.isCrawling ? 0.45 : 0.78;
         // 伸ばしている間もターゲットが動けばその3D中心方向へ手を向けつつ、射程距離(1.25)は維持
-        if (oniKid.reachTarget && oniKid.reachTarget.immuneTimer <= 0 && !(cfg.noTagBack && oniKid.noTagBackTarget === oniKid.reachTarget)) {
+        if (oniKid.reachTarget && !isTagBlocked(oniKid, oniKid.reachTarget)) {
           const ty = oniKid.reachTarget.isCrawling ? 0.45 : 0.75;
           const liveDir = new THREE.Vector3(
             oniKid.reachTarget.pos.x - oniKid.pos.x,
@@ -1029,48 +1249,49 @@
 
         for (const other of kids) {
           if (other === oniKid) continue;
-          if (other.immuneTimer > 0) continue; // 5秒間タッチ不可
-          if (cfg.noTagBack && oniKid.noTagBackTarget === other) continue; // 鬼むず: タッチ返し禁止
+          if (isTagBlocked(oniKid, other)) continue;
           const targetCenterY = other.isCrawling ? 0.45 : 0.75;
           const targetCenter = other.pos.clone().add(new THREE.Vector3(0, targetCenterY, 0));
           const distToHand = handPos.distanceTo(targetCenter);
           const distBody = oniKid.pos.distanceTo(other.pos);
           if (distToHand < 1.15 || distBody < cfg.tagRange * 0.78) {
-            // TAG!
-            state.tagLockTimer = 0.35;
-            spawnTagBurst(other.pos, oniKid.isPlayer ? 0xfacc15 : 0xef4444);
-
-            if (oniKid.isPlayer) {
-              state.tagsLanded++;
-              state.score += Math.round(100 * cfg.scoreMult);
-            } else if (other.isPlayer) {
-              state.timesCaught++;
-            } else {
-              // AI tagged AI
-              showBanner(`⚡ ${other.name} が鬼になった！`, true);
-            }
-
-            setOni(other, oniKid.isPlayer || other.isPlayer, oniKid);
-
-            // 難易度ごとの規定回数鬼になったら2分以内でも強制終了
-            if (other.isPlayer && state.timesCaught >= cfg.maxOniCount) {
-              updateHUD();
-              finishGame('caught_max');
-              return true;
-            }
-
-            // Small knockback away from new oni (公園外へはみ出さないようクランプ)
-            const push = oniKid.pos.clone().sub(other.pos);
-            push.y = 0;
-            if (push.lengthSq() > 0.001) {
-              push.normalize().multiplyScalar(1.3);
-              oniKid.pos.add(push);
-              clampToPark(oniKid.pos);
-            }
+            applyTag(oniKid, other);
             return true;
           }
         }
         return false;
+      }
+
+      function applyTag(oniKid, other) {
+        const cfg = getDiffCfg();
+        state.tagLockTimer = 0.35;
+        state.hudTimer = 0;
+        spawnTagBurst(other.pos, oniKid.isPlayer ? 0xfacc15 : 0xef4444);
+
+        if (oniKid.isPlayer) {
+          state.tagsLanded++;
+          state.score += SCORE.tag;
+        } else if (other.isPlayer && cfg.maxOniCount) {
+          state.timesCaught++;
+        } else if (!other.isPlayer) {
+          showBanner(`⚡ ${other.name} が鬼になった！`, true);
+        }
+
+        setOni(other, oniKid.isPlayer || other.isPlayer, oniKid);
+        if (other.isPlayer && cfg.maxOniCount && state.timesCaught >= cfg.maxOniCount) {
+          updateHUD();
+          finishGame('caught_max');
+          return;
+        }
+
+        // Small knockback away from the new oni, keeping the tagger inside the park.
+        const push = oniKid.pos.clone().sub(other.pos);
+        push.y = 0;
+        if (push.lengthSq() > 0.001) {
+          push.setLength(1.3);
+          oniKid.pos.add(push);
+          clampToPark(oniKid.pos);
+        }
       }
 
       // ============================================================
@@ -1220,7 +1441,7 @@
 
         if (player.reachTimer > 0) {
           player.reachTimer = Math.max(0, player.reachTimer - dt);
-          if (player.isOni) checkTagHit(player);
+          if (player.isOni && (!isFirstPerson() || player.reachTimer > 0)) checkTagHit(player);
         }
       }
 
@@ -1469,36 +1690,29 @@
           fpSkinMat.color.setHex(0xffd5b8);
         }
 
+        if (!fp) return;
+        fpHandGroup.position.set(0.28, -0.25 + Math.sin(player.animTime) * 0.015, -0.32);
+        let armLength = fpArmRestLength;
         if (player.reachTimer > 0) {
-          const t = Math.sin((player.reachTimer / REACH_DURATION) * Math.PI);
-          let aimX = 0;
-          let aimY = 0;
-          let aimYaw = 0;
-          let aimPitch = 0;
-          if (player.reachTarget) {
-            const ty = player.reachTarget.isCrawling ? 0.45 : 0.75;
-            _tmpV1.set(player.reachTarget.pos.x, player.reachTarget.pos.y + ty, player.reachTarget.pos.z);
-            _tmpV2.copy(_tmpV1).applyMatrix4(camera.matrixWorldInverse);
-            // カメラ前方にいる場合のみその方向へ腕を回転・照準（真後ろなら正面へ伸ばす）
-            if (_tmpV2.z < -0.1) {
-              const fwdZ = Math.min(-0.35, _tmpV2.z);
-              const len = Math.max(0.4, Math.hypot(_tmpV2.x, _tmpV2.y, fwdZ));
-              aimX = Math.max(-0.42, Math.min(0.42, (_tmpV2.x / len) * 0.52));
-              aimY = Math.max(-0.30, Math.min(0.36, (_tmpV2.y / len) * 0.48));
-              aimYaw = Math.max(-0.85, Math.min(0.85, Math.atan2(-_tmpV2.x, -fwdZ)));
-              aimPitch = Math.max(-0.65, Math.min(0.65, Math.atan2(_tmpV2.y, Math.hypot(_tmpV2.x, -fwdZ))));
-            }
-          }
-          fpHandGroup.position.set(0.24 - t * 0.10 + aimX * t, -0.20 + t * 0.06 + aimY * t, -0.32 - t * 0.55);
-          fpHandGroup.rotation.set(aimPitch * t, aimYaw * t, 0);
-          fpHandGroup.scale.set(1, 1, 1 + t * 0.8);
-          fpGlow.visible = true;
+          const progress = reachProgress(player);
+          const distance = firstPersonReachDistance(progress);
+          // Project the same shoulder-to-hand reach used for contact into the first-person view.
+          _tmpV1.copy(player.pos);
+          _tmpV1.y += tagCenterHeight(player);
+          _tmpV1.addScaledVector(player.reachDir, distance).applyMatrix4(camera.matrixWorldInverse);
+          _tmpV1.z = Math.min(-0.48, _tmpV1.z);
+          _tmpV2.copy(fpHandGroup.position).addScaledVector(fpArmForward, fpArmRestLength);
+          _tmpV2.lerp(_tmpV1, Math.min(1, progress * 2)).sub(fpHandGroup.position);
+          armLength = _tmpV2.length();
+          fpHandGroup.quaternion.setFromUnitVectors(fpArmForward, _tmpV2.divideScalar(armLength));
         } else {
-          fpHandGroup.position.set(0.28, -0.25 + Math.sin(player.animTime) * 0.015, -0.32);
-          fpHandGroup.rotation.set(0, 0, 0);
-          fpHandGroup.scale.set(1, 1, 1);
-          fpGlow.visible = false;
+          fpHandGroup.quaternion.identity();
         }
+        fpArm.scale.y = armLength / fpArmRestLength;
+        fpArm.position.z = -armLength / 2;
+        fpPalm.position.z = -armLength;
+        fpGlow.position.z = -armLength;
+        fpGlow.visible = player.reachTimer > 0;
       }
 
       // ============================================================
@@ -1712,6 +1926,7 @@
 
       function goHome() {
         state.phase = 'title';
+        updateGymMapVisibility();
         AudioSys.stopBgm();
         clearInputs();
         touchBtn.classList.remove('visible', 'cooldown', 'pressed');
@@ -1771,11 +1986,12 @@
         AudioSys.playStart();
         AudioSys.startBgm(state.difficulty);
         state.phase = 'playing';
+        updateGymMapVisibility();
         state.wasCrawling = false;
         state.timeLeft = 120;
         state.elapsedTime = 0;
         state.lastTickSec = 120;
-        state.score = 0;
+        state.score = SCORE.minimum;
         state.escapeTime = 0;
         state.oniTime = 0;
         state.outsideTime = 0;
@@ -1808,16 +2024,17 @@
 
       function finishGame(reason = 'timeout') {
         state.phase = 'result';
+        updateGymMapVisibility();
         clearInputs();
         updateEdgeArrows();
         updateSpeechBubbles(0);
         const cfg = getDiffCfg();
         const won = (reason !== 'caught_max') && !player.isOni;
         if (won) state.score += cfg.clearBonus;
-        const finalScore = Math.max(0, Math.floor(state.score));
+        const finalScore = getDisplayedScore();
         if (finalScore > state.bestScore) {
           state.bestScore = finalScore;
-          try { localStorage.setItem('jungle_gym_tag_best_v1', String(state.bestScore)); } catch (e) {}
+          try { localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore)); } catch (e) {}
         }
 
         AudioSys.stopBgm();
@@ -1829,7 +2046,7 @@
         const resSub = document.getElementById('result-sub');
 
         if (reason === 'caught_max') {
-          resBadge.textContent = `👹 ${cfg.maxOniCount}回鬼になって強制終了！`;
+          resBadge.textContent = `👹 ${cfg.maxOniCount}回鬼で即終了`;
           resBadge.className = 'result-badge lose';
           resTitle.textContent = 'ゲームオーバー';
           resSub.textContent = `${cfg.maxOniCount}回捕まってしまった！次はもっと高く登って逃げよう！`;
@@ -1848,9 +2065,13 @@
         document.getElementById('res-rank-title').textContent = getRankTitle(finalScore);
         document.getElementById('res-score').textContent = `${finalScore}pt`;
         document.getElementById('res-best').textContent = `${state.bestScore}pt`;
+        const legacyBest = document.getElementById('res-legacy-best');
+        legacyBest.hidden = state.legacyBestScore <= 0;
+        if (!legacyBest.hidden) legacyBest.textContent = `旧配点の記録 ${state.legacyBestScore}pt`;
         document.getElementById('res-escape-time').textContent = `${Math.round(state.escapeTime)}秒`;
         document.getElementById('res-oni-time').textContent = `${Math.round(state.oniTime)}秒`;
-        document.getElementById('res-tags').textContent = `${state.tagsLanded}回 / ${state.timesCaught}回`;
+        document.getElementById('res-tags-label').textContent = cfg.maxOniCount ? 'タッチ成功 / 鬼回数' : 'タッチ成功';
+        document.getElementById('res-tags').textContent = cfg.maxOniCount ? `${state.tagsLanded}回 / ${state.timesCaught}回` : `${state.tagsLanded}回`;
         document.getElementById('res-outside').textContent = `${Math.round(state.outsideTime)}秒 / ${state.outsideCount}回`;
 
         resultOverlay.classList.remove('hidden');
@@ -1859,9 +2080,9 @@
       function updateHUD() {
         const cfg = getDiffCfg();
         timerVal.textContent = Math.max(0, Math.ceil(state.timeLeft));
-        oniCountVal.textContent = `${state.timesCaught}`;
-        oniMaxVal.textContent = `${cfg.maxOniCount}`;
-        scoreVal.textContent = Math.max(0, Math.floor(state.score));
+        oniCountPill.hidden = !cfg.maxOniCount;
+        if (cfg.maxOniCount) oniCountVal.textContent = `${state.timesCaught}/${cfg.maxOniCount}`;
+        scoreVal.textContent = getDisplayedScore();
         scorePill.style.color = player.isOni ? '#dc2626' : '#1e293b';
 
         if (player.immuneTimer > 0) {
@@ -1871,8 +2092,13 @@
           immuneChip.style.display = 'none';
         }
 
-        const isOutsideGround = state.elapsedTime > 3.0 && !isInsideGymXZ(player.pos.x, player.pos.z, GYM.climbMargin) && player.pos.y <= 0.15;
-        outsideChip.style.display = isOutsideGround ? 'inline-flex' : 'none';
+        outsideChip.style.display = state.wasOutsideGround ? 'inline-flex' : 'none';
+
+        if (isFirstPerson()) {
+          updateGymMap();
+          refreshHudMetrics();
+          return;
+        }
 
         const levelNum = Math.min(GYM.levels + 1, Math.floor(player.pos.y / GYM.step) + 1);
         const levelDesc = player.pos.y < 0.25 ? '地上' : `${levelNum}段目`;
@@ -1883,12 +2109,10 @@
           kids.forEach(k => {
             if (k.isPlayer) return;
             if (k.immuneTimer > 0) return;
-            if (cfg.noTagBack && player.noTagBackTarget === k) return;
             minD = Math.min(minD, player.pos.distanceTo(k.pos));
           });
-          const ntNote = (cfg.noTagBack && player.noTagBackTarget) ? ` (🚫${player.noTagBackTarget.name}返し不可)` : '';
           const distStr = Number.isFinite(minD) ? `${minD.toFixed(1)}m` : '--m';
-          targetChip.textContent = `🎯 狙える子まで: ${distStr}${ntNote}`;
+          targetChip.textContent = `🎯 狙える子まで: ${distStr}`;
         } else {
           const oniKid = kids.find(k => k.isOni);
           const d = oniKid ? player.pos.distanceTo(oniKid.pos) : 0;
@@ -1904,7 +2128,6 @@
           document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           state.difficulty = btn.dataset.diff;
-          oniMaxVal.textContent = `${getDiffCfg().maxOniCount}`;
         });
       });
 
@@ -2230,14 +2453,38 @@
       let lastTime = 0;
       let animFrameId = null;
 
+      function updateScoreForFrame(dt) {
+        if (player.isOni) state.oniTime += dt;
+        else state.escapeTime += dt;
+        const roleRate = player.isOni ? -SCORE.oniPenaltyPerSecond : SCORE.escapePerSecond;
+        let points = dt * roleRate;
+
+        const outsideGround = state.elapsedTime > SCORE.outsideGraceSeconds &&
+          !isInsideGymXZ(player.pos.x, player.pos.z, GYM.climbMargin) && player.pos.y <= 0.15;
+        if (outsideGround) {
+          const outsideDuration = Math.min(dt, state.elapsedTime - SCORE.outsideGraceSeconds);
+          state.outsideTime += outsideDuration;
+          // Count each second of time penalty once, even if the player is both oni and outside.
+          if (!player.isOni) points -= outsideDuration * SCORE.outsidePenaltyPerSecond;
+          if (!state.wasOutsideGround) {
+            state.outsideCount++;
+            points -= SCORE.outsideEntryPenalty;
+            AudioSys.playOutsideWarn();
+          }
+        }
+        state.wasOutsideGround = outsideGround;
+        state.score = Math.max(SCORE.minimum, state.score + points);
+      }
+
       function animate(now) {
         animFrameId = requestAnimationFrame(animate);
         const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
         lastTime = now;
 
         if (state.phase === 'playing') {
-          state.timeLeft -= dt;
-          state.elapsedTime += dt;
+          const roundDt = Math.min(dt, state.timeLeft);
+          state.timeLeft -= roundDt;
+          state.elapsedTime += roundDt;
           if (state.tagLockTimer > 0) state.tagLockTimer = Math.max(0, state.tagLockTimer - dt);
 
           // Countdown tick in last 10 seconds
@@ -2257,30 +2504,7 @@
             }
           });
 
-          const diffCfg = DIFFICULTY[state.difficulty] || DIFFICULTY.normal;
-          if (!player.isOni) {
-            state.escapeTime += dt;
-            // 逃げ時間: 基本+5pt/秒、高さに応じて最大1.6倍、さらに難易度倍率を適用
-            const heightBonus = 1 + (player.pos.y / GYM.maxY) * 0.6;
-            state.score += dt * 5 * heightBonus * diffCfg.scoreMult;
-          } else {
-            state.oniTime += dt;
-            // 鬼時間: -10pt/秒
-            state.score = Math.max(0, state.score - dt * 10);
-          }
-
-          // スタートから3秒以降、ジャングルジムの外側の地面に降りている時間・回数は減点
-          const isOutsideGround = state.elapsedTime > 3.0 && !isInsideGymXZ(player.pos.x, player.pos.z, GYM.climbMargin) && player.pos.y <= 0.15;
-          if (isOutsideGround) {
-            state.outsideTime += dt;
-            state.score = Math.max(0, state.score - dt * 10);
-            if (!state.wasOutsideGround) {
-              state.outsideCount++;
-              state.score = Math.max(0, state.score - 25);
-              AudioSys.playOutsideWarn();
-            }
-          }
-          state.wasOutsideGround = isOutsideGround;
+          updateScoreForFrame(roundDt);
 
           updatePlayer(dt);
           for (let i = 1; i < kids.length; i++) {

@@ -59,7 +59,7 @@
       top: 0;
       left: 0;
       right: 0;
-      padding: max(8px, env(safe-area-inset-top)) 10px 0 10px;
+      padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -167,6 +167,100 @@
       align-items: center;
       gap: 6px;
       width: fit-content;
+    }
+
+    #oni-count-pill[hidden], .oni-hard-mode #score-pill,
+    .oni-hard-mode #height-chip, .oni-hard-mode #target-chip {
+      display: none;
+    }
+
+    .oni-hard-mode #hud {
+      z-index: 15;
+    }
+
+    #gym-map {
+      width: 247px;
+      max-width: 100%;
+      padding: 6px 7px;
+      color: #f8fafc;
+      background: rgba(9, 23, 39, 0.94);
+      border: 1px solid rgba(186, 230, 253, 0.55);
+      border-radius: 13px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.24);
+    }
+
+    #gym-map-title {
+      margin: 0 0 3px 2px;
+      font-size: 11px;
+      line-height: 1.15;
+    }
+
+    .gym-map-content {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 4px;
+      align-items: center;
+    }
+
+    #gym-map-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    #gym-map-roster {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .gym-map-player {
+      display: grid;
+      grid-template-columns: 15px 1fr 2em;
+      gap: 3px;
+      min-width: 90px;
+      align-items: center;
+    }
+
+    .gym-map-number {
+      display: grid;
+      place-items: center;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--marker-color);
+      color: #101828;
+    }
+
+    .gym-map-height {
+      color: #c7d8eb;
+      text-align: right;
+    }
+
+    .gym-map-player[data-role="oni"] {
+      color: #fca5a5;
+    }
+
+    .oni-hard-mode #banner {
+      top: max(34%, calc(var(--hud-bottom, 0px) + 7px));
+      transform: translate(-50%, 0) scale(0.8);
+    }
+
+    .oni-hard-mode #banner.show {
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    @media (max-height: 460px) {
+      #gym-map { width: 219px; }
+    }
+
+    @media (max-height: 460px) and (min-width: 580px) {
+      .oni-hard-mode #banner { top: 30%; left: auto; right: max(10px, env(safe-area-inset-right)); max-width: min(48vw, 320px); transform: scale(0.8); }
+      .oni-hard-mode #banner.show { transform: scale(1); }
     }
 
     /* Role swap banner */
@@ -494,6 +588,8 @@
       line-height: 1.35;
       z-index: 12;
     }
+
+    body.mobile-lite #desktop-hint { display: none; }
 
     @media (max-width: 768px) {
       #desktop-hint { display: none; }
