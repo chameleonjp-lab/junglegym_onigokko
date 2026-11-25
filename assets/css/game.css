@@ -53,6 +53,10 @@
       touch-action: none;
     }
 
+    .title-screen :is(#hud, #controls-layer, #desktop-hint) {
+      visibility: hidden;
+    }
+
     /* Top HUD */
     #hud {
       position: absolute;
@@ -178,28 +182,24 @@
       z-index: 15;
     }
 
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
     #gym-map {
-      width: 247px;
+      width: 185px;
       max-width: 100%;
-      padding: 6px 7px;
+      padding: 4px 6px 6px;
       color: #f8fafc;
       background: rgba(9, 23, 39, 0.94);
       border: 1px solid rgba(186, 230, 253, 0.55);
       border-radius: 13px;
       box-shadow: 0 3px 12px rgba(15, 23, 42, 0.24);
-    }
-
-    #gym-map-title {
-      margin: 0 0 3px 2px;
-      font-size: 11px;
-      line-height: 1.15;
-    }
-
-    .gym-map-content {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 4px;
-      align-items: center;
     }
 
     #gym-map-canvas {
@@ -208,42 +208,37 @@
       height: auto;
     }
 
-    #gym-map-roster {
+    .gym-map-legend {
       list-style: none;
-      margin: 0;
       padding: 0;
-      display: grid;
-      gap: 3px;
-      font-size: 10px;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-
-    .gym-map-player {
-      display: grid;
-      grid-template-columns: 15px 1fr 2em;
-      gap: 3px;
-      min-width: 90px;
+      margin: 1px 0 0;
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: center;
+      gap: 2px 6px;
+      font-size: 10px;
+      line-height: 1.25;
+      font-weight: 700;
     }
 
-    .gym-map-number {
-      display: grid;
-      place-items: center;
-      height: 15px;
+    .gym-map-legend li {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .gym-map-legend li::before {
+      content: "";
+      flex: 0 0 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--marker-color);
-      color: #101828;
     }
 
-    .gym-map-height {
-      color: #c7d8eb;
-      text-align: right;
-    }
-
-    .gym-map-player[data-role="oni"] {
-      color: #fca5a5;
-    }
+    .map-self { --marker-color: #3683ff; }
+    .map-oni { --marker-color: #ff5265; }
+    .map-runner { --marker-color: #8de7ff; }
 
     .oni-hard-mode #banner {
       top: max(34%, calc(var(--hud-bottom, 0px) + 7px));
@@ -255,7 +250,7 @@
     }
 
     @media (max-height: 460px) {
-      #gym-map { width: 219px; }
+      #gym-map { width: 158px; }
     }
 
     @media (max-height: 460px) and (min-width: 580px) {
@@ -639,8 +634,91 @@
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
       text-align: center;
       border: 4px solid #fde047;
-      max-height: 92vh;
+      max-height: calc(100dvh - 32px);
       overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+    }
+
+    .home-card .modal-title {
+      margin: 4px 0 16px;
+      line-height: 1.2;
+    }
+
+    .home-language {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 8px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    #language-select {
+      max-width: min(68%, 180px);
+      min-height: 38px;
+      padding: 5px 9px;
+      border: 1px solid #94a3b8;
+      border-radius: 9px;
+      color: #172554;
+      background: #f8fafc;
+      font: inherit;
+      font-size: 16px;
+    }
+
+    .home-name {
+      display: grid;
+      gap: 5px;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 800;
+      color: #334155;
+    }
+
+    #player-name {
+      width: 100%;
+      min-width: 0;
+      min-height: 44px;
+      border: 1.5px solid #94a3b8;
+      border-radius: 11px;
+      padding: 8px 12px;
+      color: #0f172a;
+      background: #f8fafc;
+      font: inherit;
+      font-size: 16px;
+      user-select: text;
+      -webkit-user-select: text;
+      touch-action: manipulation;
+    }
+
+    .action-link {
+      display: block;
+      text-decoration: none;
+    }
+
+    .home-card .secondary-btn,
+    .modal-card .action-link {
+      min-height: 44px;
+    }
+
+    .modal-card :focus-visible {
+      outline: 3px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    #result-player-name {
+      overflow-wrap: anywhere;
+      margin: 5px 0 10px;
+    }
+
+    @media (max-height: 500px) and (min-width: 580px) {
+      .home-card {
+        max-width: 500px;
+        padding-top: 13px;
+        padding-bottom: 13px;
+      }
     }
 
     .modal-title {
@@ -683,14 +761,15 @@
       font-size: 12px;
       font-weight: 800;
       color: #0f172a;
-      margin-bottom: 3px;
+      margin: 0 0 3px;
       display: flex;
       align-items: center;
       gap: 4px;
     }
 
     .guide-box-desc {
-      font-size: 11.5px;
+      margin: 0;
+      font-size: 13px;
       color: #475569;
       line-height: 1.4;
     }
@@ -703,6 +782,8 @@
 
     .diff-btn {
       flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
       padding: 9px 6px;
       border-radius: 12px;
       border: 2px solid #cbd5e1;
@@ -712,6 +793,20 @@
       font-size: 13px;
       cursor: pointer;
       transition: all 0.15s;
+    }
+
+    .guide-box.points-guide { background: #eff6ff; border-color: #bfdbfe; }
+    .guide-box.modes-guide { background: #fff7ed; border-color: #fed7aa; }
+
+    .diff-btn small {
+      display: block;
+      margin-top: 4px;
+      font-size: 10px;
+    }
+
+    .diff-btn[data-diff="oni_hard"]:not(.selected) {
+      border-color: #fca5a5;
+      color: #b91c1c;
     }
 
     .diff-btn.selected {
