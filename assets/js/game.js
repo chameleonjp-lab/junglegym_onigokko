@@ -2220,8 +2220,12 @@
         camera.updateProjectionMatrix();
         refreshHudMetrics();
       }
-      window.addEventListener('resize', handleResize);
-      window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+      if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(handleResize).observe(container);
+      } else {
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+      }
 
       let lastTime = 0;
       let animFrameId = null;
