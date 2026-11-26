@@ -1,9 +1,39 @@
     (function () {
+      'use strict';
+
       const language = window.JungleLanguage;
       const { t } = language;
       const GAME_URL = document.querySelector('link[rel="canonical"]').href;
       const PLAYER_NAME_KEY = 'jungle_gym_tag_player_name';
-      'use strict';
+      const MUTE_KEY = 'jungle_gym_tag_muted_v1';
+      const MAX_MOVEMENT_STEP = 0.05;
+      let roundFrameTime = 0;
+
+      function shareOnX(message) {
+        const intent = new URL('https://x.com/intent/tweet');
+        const url = new URL(GAME_URL);
+        if (language.current !== 'ja') url.searchParams.set('lang', language.current);
+        intent.searchParams.set('text', message);
+        intent.searchParams.set('url', url.href);
+        intent.searchParams.set('hashtags', language.current === 'ja' ? 'ジャングルジム鬼ごっこ' : 'JungleGymTag');
+        return intent.href;
+      }
+
+      const languageSelect = document.getElementById('language-select');
+      const homeShare = document.getElementById('home-share');
+      const rankingLink = document.getElementById('ranking-link');
+      function updateHomeLinks() {
+        homeShare.href = shareOnX(t('sharePrompt'));
+        const ranking = new URL(rankingLink.href);
+        if (language.current === 'ja') ranking.searchParams.delete('lang');
+        else ranking.searchParams.set('lang', language.current);
+        rankingLink.href = ranking.href;
+      }
+      languageSelect.addEventListener('change', () => {
+        language.set(languageSelect.value);
+        updateHomeLinks();
+      });
+      updateHomeLinks();
 
       // ============================================================
       // 1. Audio Engine (Web Audio API: 難易度別BGM + 充実SE)
@@ -41,18 +71,24 @@
         },
         initSaved() {
           try {
-            const b = localStorage.getItem('jungle_gym_tag_bgm_v1');
-            if (b !== null) this.bgmVol = Math.min(1, Math.max(0, parseFloat(b)));
-            const s = localStorage.getItem('jungle_gym_tag_se_v1');
-            if (s !== null) this.seVol = Math.min(1, Math.max(0, parseFloat(s)));
+            const bgm = parseFloat(localStorage.getItem('jungle_gym_tag_bgm_v1'));
+            const effects = parseFloat(localStorage.getItem('jungle_gym_tag_se_v1'));
+            if (Number.isFinite(bgm)) this.bgmVol = Math.min(1, Math.max(0, bgm));
+            if (Number.isFinite(effects)) this.seVol = Math.min(1, Math.max(0, effects));
+            this.muted = localStorage.getItem(MUTE_KEY) === 'true';
           } catch (e) {}
         },
         ensure() {
+          if (this.muted) return;
           if (!this.ctx) {
             const AC = window.AudioContext || window.webkitAudioContext;
-            if (AC) this.ctx = new AC();
+            try {
+              if (AC) this.ctx = new AC();
+            } catch (error) {
+              return;
+            }
           }
-          if (this.ctx && this.ctx.state === 'suspended') {
+          if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
             this.ctx.resume().catch(() => {});
           }
         },
@@ -79,6 +115,7 @@
         startBgm(diffKey) {
           this.stopBgm();
           this.ensure();
+          if (this.muted || !this.ctx) return;
           this.bgmTrack = this.tracks[diffKey] ? diffKey : 'normal';
           this.bgmStep = 0;
           const tr = this.tracks[this.bgmTrack];
@@ -164,6 +201,7 @@
       const REACH_DURATION = 0.42;
       const ONI_HARD_REST_REACH = 0.65;
       const ONI_HARD_TAG_RANGE = 2.15;
+      const MAX_TAG_HEIGHT_GAP = 1.0;
 
       const GYM = {
         cells: 4,          // 4x4 grid of cubes -> 5x5 poles
@@ -306,12 +344,33 @@
 
       const container = document.getElementById('game-container');
       const canvas = document.getElementById('game-canvas');
+      const startOverlay = document.getElementById('start-overlay');
+      const howtoOverlay = document.getElementById('howto-overlay');
+      const startButton = document.getElementById('start-btn');
 
-      const renderer = new THREE.WebGLRenderer({
-        canvas,
-        antialias: !IS_MOBILE,
-        powerPreference: 'high-performance'
+      document.getElementById('open-howto-btn').addEventListener('click', () => {
+        startOverlay.classList.add('hidden');
+        howtoOverlay.classList.remove('hidden');
       });
+      document.getElementById('close-howto-btn').addEventListener('click', () => {
+        howtoOverlay.classList.add('hidden');
+        startOverlay.classList.remove('hidden');
+      });
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          canvas,
+          antialias: !IS_MOBILE,
+          powerPreference: 'high-performance'
+        });
+      } catch (error) {
+        const status = document.getElementById('game-load-status');
+        status.dataset.i18n = 'graphicsUnavailable';
+        status.textContent = t('graphicsUnavailable');
+        document.getElementById('open-settings-from-start-btn').disabled = true;
+        return;
+      }
       renderer.setPixelRatio(IS_MOBILE ? 1.0 : (window.devicePixelRatio || 1));
       renderer.shadowMap.enabled = !IS_MOBILE;
       if (!IS_MOBILE) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1060,12 +1119,14 @@
 
       function setOni(newOniKid, announce = true, taggerKid = null) {
         const cfg = getDiffCfg();
-        kids.forEach((k, idx) => {
+        kids.forEach(k => {
           k.isOni = (k === newOniKid);
           // 鬼が連続して変わった場合、以前のグレーアウトを即時解除し、今回タッチした側のみ5秒間グレー＆無敵
           k.immuneTimer = (taggerKid && k === taggerKid) ? 5.0 : 0;
           k.noTagBackTarget = (k === newOniKid && cfg.noTagBack && taggerKid) ? taggerKid : null;
           if (k.isOni) {
+            k.reachTimer = 0;
+            k.reachTarget = null;
             k.speechShowTimer = 0;
             k.speechWaitTimer = pickSpeechInterval();
           }
@@ -1108,6 +1169,10 @@
         return kid.isCrawling ? 0.45 : 0.75;
       }
 
+      function sameTagHeight(oniKid, target) {
+        return Math.abs(oniKid.pos.y - target.pos.y) <= MAX_TAG_HEIGHT_GAP;
+      }
+
       function reachProgress(kid) {
         // Keep full extension for a few frames so the range is consistent at lower frame rates.
         return Math.min(1, Math.sin(Math.PI * (1 - kid.reachTimer / REACH_DURATION)) / 0.96);
@@ -1118,16 +1183,14 @@
       }
 
       function findOniHardTagTarget(blockedOnly = false) {
-        const forwardX = Math.sin(player.yaw);
-        const forwardZ = Math.cos(player.yaw);
-        const verticalSlope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const horizontalSlope = verticalSlope * camera.aspect;
+        const forwardX = Math.sin(player.reachYaw);
+        const forwardZ = Math.cos(player.reachYaw);
         const shoulderY = player.pos.y + tagCenterHeight(player);
         let nearest = null;
         let minDistance = ONI_HARD_TAG_RANGE;
 
         for (const other of kids) {
-          if (other === player || other.isOni || isTagBlocked(player, other) !== blockedOnly) continue;
+          if (other === player || other.isOni || isTagBlocked(player, other) !== blockedOnly || !sameTagHeight(player, other)) continue;
           const dx = other.pos.x - player.pos.x;
           const dy = other.pos.y + tagCenterHeight(other) - shoulderY;
           const dz = other.pos.z - player.pos.z;
@@ -1135,9 +1198,9 @@
           const sideways = dx * -forwardZ + dz * forwardX;
           const horizontalDistance = Math.hypot(dx, dz);
           const closeEnoughToAssist = horizontalDistance <= 1.35 && forward >= horizontalDistance * 0.34;
-          // Help a short reach bend toward nearby players in the front arc on narrow phone screens.
-          if (forward < 0 || (!closeEnoughToAssist && Math.abs(sideways) > forward * horizontalSlope + 0.22)) continue;
-          if (Math.abs(dy) > Math.min(0.75, forward * verticalSlope + 0.28)) continue;
+          // Keep the same forward arc in portrait and landscape, with extra help at arm's length.
+          if (forward < 0 || (!closeEnoughToAssist && Math.abs(sideways) > forward + 0.22)) continue;
+          if (Math.abs(dy) > Math.min(0.75, forward * 0.53 + 0.28)) continue;
           const distance = Math.hypot(dx, dy, dz);
           if (distance > minDistance) continue;
           nearest = { kid: other, dx, dy, dz, distance };
@@ -1151,7 +1214,7 @@
         let minDistance = maxDist;
 
         for (const other of kids) {
-          if (other === oniKid || isTagBlocked(oniKid, other)) continue;
+          if (other === oniKid || isTagBlocked(oniKid, other) || !sameTagHeight(oniKid, other)) continue;
           const distance = oniKid.pos.distanceTo(other.pos);
           if (distance < minDistance) {
             minDistance = distance;
@@ -1166,6 +1229,7 @@
         const cfg = getDiffCfg();
         kid.reachTimer = REACH_DURATION;
         kid.reachCooldown = 0.55;
+        kid.reachYaw = kid.yaw;
 
         const assistedReach = kid.isPlayer && isOniHard();
         const target = assistedReach ? null : findNearestValidTarget(kid, 5.0);
@@ -1205,7 +1269,7 @@
           } else if (!hit && !assistedReach) {
             // 近くに「タッチ返し禁止」または「無敵」の子がいた場合は分かりやすく通知
             for (const other of kids) {
-              if (other === kid) continue;
+              if (other === kid || !sameTagHeight(kid, other)) continue;
               if (kid.pos.distanceTo(other.pos) < 2.6) {
                 if (cfg.noTagBack && kid.noTagBackTarget === other) {
                   showBanner(`🚫 ${t('back', { name: displayName(other) })}`, true);
@@ -1230,7 +1294,7 @@
           if (target && target.distance > 0.0001) {
             oniKid.reachDir.set(target.dx, target.dy, target.dz).divideScalar(target.distance);
           } else {
-            oniKid.reachDir.set(Math.sin(oniKid.yaw), 0, Math.cos(oniKid.yaw));
+            oniKid.reachDir.set(Math.sin(oniKid.reachYaw), 0, Math.cos(oniKid.reachYaw));
           }
           const progress = reachProgress(oniKid);
           if (!target || state.tagLockTimer > 0 || progress < 0.32 || target.distance > oniHardReachDistance(progress)) return false;
@@ -1241,7 +1305,7 @@
         const cfg = getDiffCfg();
         const oniShoulderY = oniKid.isCrawling ? 0.45 : 0.78;
         // 伸ばしている間もターゲットが動けばその3D中心方向へ手を向けつつ、射程距離(1.25)は維持
-        if (oniKid.reachTarget && !isTagBlocked(oniKid, oniKid.reachTarget)) {
+        if (oniKid.reachTarget && !isTagBlocked(oniKid, oniKid.reachTarget) && sameTagHeight(oniKid, oniKid.reachTarget)) {
           const ty = oniKid.reachTarget.isCrawling ? 0.45 : 0.75;
           const liveDir = new THREE.Vector3(
             oniKid.reachTarget.pos.x - oniKid.pos.x,
@@ -1256,19 +1320,22 @@
           .add(new THREE.Vector3(0, oniShoulderY, 0))
           .add(oniKid.reachDir.clone().multiplyScalar(1.25));
 
+        let hit = null;
+        let closestHandDistance = Infinity;
         for (const other of kids) {
-          if (other === oniKid) continue;
-          if (isTagBlocked(oniKid, other)) continue;
+          if (other === oniKid || isTagBlocked(oniKid, other) || !sameTagHeight(oniKid, other)) continue;
           const targetCenterY = other.isCrawling ? 0.45 : 0.75;
           const targetCenter = other.pos.clone().add(new THREE.Vector3(0, targetCenterY, 0));
           const distToHand = handPos.distanceTo(targetCenter);
           const distBody = oniKid.pos.distanceTo(other.pos);
-          if (distToHand < 1.15 || distBody < cfg.tagRange * 0.78) {
-            applyTag(oniKid, other);
-            return true;
+          if ((distToHand < 1.15 || distBody < cfg.tagRange * 0.78) && distToHand < closestHandDistance) {
+            hit = other;
+            closestHandDistance = distToHand;
           }
         }
-        return false;
+        if (!hit) return false;
+        applyTag(oniKid, hit);
+        return true;
       }
 
       function applyTag(oniKid, other) {
@@ -1440,16 +1507,14 @@
         // Animate player limbs
         animateCharacter(player, horizSpeed, Math.abs(climbingY), inGym && isVertMoving && player.pos.y > 0.05, player.isCrawling, dt);
 
+        const outsideGround = !inGym && player.pos.y === 0;
+        updateOutsideEntry(outsideGround);
+
         const fallLimit = getDiffCfg().maxOutsideFalls;
-        if (fallLimit && !inGym && previousHeight > 0 && player.pos.y === 0) {
+        if (fallLimit && outsideGround && previousHeight > 0) {
           state.outsideFalls++;
           state.hudTimer = 0;
           if (state.outsideFalls >= fallLimit) {
-            // If a frame skipped the scoring zone just above the ground, count the final entry here.
-            if (state.elapsedTime > SCORE.outsideGraceSeconds && !state.wasOutsideGround) {
-              registerOutsideEntry();
-              state.score = Math.max(SCORE.minimum, state.score - SCORE.outsideEntryPenalty);
-            }
             updateHUD();
             finishGame('fall_max');
             return;
@@ -1725,7 +1790,9 @@
         }
 
         function reset() {
+          const pointerId = activePointerId;
           activePointerId = null;
+          if (pointerId !== null && zone.hasPointerCapture(pointerId)) zone.releasePointerCapture(pointerId);
           knob.classList.remove('active');
           knob.style.transform = 'translate(0px, 0px)';
           onChange(0, 0);
@@ -1734,7 +1801,7 @@
         zone.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           AudioSys.ensure();
-          if (activePointerId !== null) return;
+          if (activePointerId !== null || state.phase !== 'playing') return;
           activePointerId = e.pointerId;
           try { zone.setPointerCapture(e.pointerId); } catch (err) {}
           knob.classList.add('active');
@@ -1747,15 +1814,11 @@
           updateFromClient(e.clientX, e.clientY);
         });
 
-        zone.addEventListener('pointerup', (e) => {
-          if (e.pointerId !== activePointerId) return;
-          reset();
-        });
-
-        zone.addEventListener('pointercancel', (e) => {
-          if (e.pointerId !== activePointerId) return;
-          reset();
-        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+          zone.addEventListener(type, (e) => {
+            if (e.pointerId === activePointerId) reset();
+          });
+        }
 
         return reset;
       }
@@ -1812,21 +1875,25 @@
 
       // Touch button handler
       touchBtn.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || state.phase !== 'playing' || !player.isOni) return;
         e.preventDefault();
         AudioSys.ensure();
-        if (state.phase === 'playing' && player.isOni) {
-          triggerReach(player);
-        }
+        triggerReach(player);
+      });
+      touchBtn.addEventListener('click', (e) => {
+        if (e.detail !== 0) return;
+        AudioSys.ensure();
+        triggerReach(player);
       });
 
       // Keyboard fallback for desktop (矢印キー上下左右=右スティック, Enter=タッチ)
       window.addEventListener('keydown', (e) => {
-        if (e.code !== 'Escape' && e.target.closest?.('input, select, textarea')) return;
+        if (e.code !== 'Escape' && (state.phase !== 'playing' || e.target.closest?.('input, select, textarea'))) return;
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
           e.preventDefault();
         }
         input.keys[e.code] = true;
-        if (state.phase === 'playing' && player.isOni && e.code === 'Enter') {
+        if (e.code === 'Enter' && player.isOni && !e.repeat && !e.target.closest?.('button, a')) {
           AudioSys.ensure();
           triggerReach(player);
         }
@@ -1870,8 +1937,6 @@
       // ============================================================
       // 13. Match Lifecycle (Start, Pause, Finish)
       // ============================================================
-      const startOverlay = document.getElementById('start-overlay');
-      const howtoOverlay = document.getElementById('howto-overlay');
       const pauseOverlay = document.getElementById('pause-overlay');
       const settingsOverlay = document.getElementById('settings-overlay');
       const resultOverlay = document.getElementById('result-overlay');
@@ -1986,6 +2051,7 @@
       }
 
       function startGame() {
+        if (state.phase === 'playing') return;
         AudioSys.ensure();
         AudioSys.playStart();
         AudioSys.startBgm(state.difficulty);
@@ -2028,9 +2094,11 @@
         updateHUD();
         refreshHudMetrics();
         updateEdgeArrows();
+        roundFrameTime = performance.now();
       }
 
       function finishGame(reason = 'timeout') {
+        if (state.phase !== 'playing') return;
         state.phase = 'result';
         updateGymMapVisibility();
         clearInputs();
@@ -2145,30 +2213,10 @@
       }
       playerNameInput.addEventListener('change', savePlayerName);
 
-      function shareOnX(message) {
-        const intent = new URL('https://x.com/intent/tweet');
-        intent.searchParams.set('text', message);
-        intent.searchParams.set('url', GAME_URL);
-        return intent.href;
-      }
-
-      const homeShare = document.getElementById('home-share');
-      const rankingLink = document.getElementById('ranking-link');
-      function updateHomeLinks() {
-        homeShare.href = shareOnX(t('sharePrompt'));
-        const ranking = new URL(rankingLink.href);
-        if (language.current === 'ja') ranking.searchParams.delete('lang');
-        else ranking.searchParams.set('lang', language.current);
-        rankingLink.href = ranking.href;
-      }
-
-      document.getElementById('language-select').addEventListener('change', (event) => {
-        language.set(event.target.value);
-        updateHomeLinks();
-        setOni(kids[1], false);
+      languageSelect.addEventListener('change', () => {
+        roleBadge.textContent = `🏃 ${t('runner')}`;
         updateHUD();
       });
-      updateHomeLinks();
 
       // UI Buttons
       document.querySelectorAll('.diff-btn').forEach(btn => {
@@ -2183,9 +2231,19 @@
         });
       });
 
-      document.getElementById('start-btn').addEventListener('click', startGame);
+      startButton.addEventListener('click', startGame);
       document.getElementById('replay-btn').addEventListener('click', startGame);
       document.getElementById('home-from-result-btn').addEventListener('click', goHome);
+
+      function resumeGame() {
+        if (state.phase !== 'paused') return;
+        clearInputs();
+        roundFrameTime = performance.now();
+        state.phase = 'playing';
+        AudioSys.startBgm(state.difficulty);
+        pauseOverlay.classList.add('hidden');
+        updateEdgeArrows();
+      }
 
       document.getElementById('pause-btn').addEventListener('click', () => {
         AudioSys.ensure();
@@ -2202,35 +2260,18 @@
             settingsOverlay.classList.add('hidden');
             pauseOverlay.classList.remove('hidden');
           } else {
-            state.phase = 'playing';
-            if (!AudioSys.muted) AudioSys.startBgm(state.difficulty);
-            pauseOverlay.classList.add('hidden');
-            updateEdgeArrows();
+            resumeGame();
           }
         }
       });
 
       document.getElementById('resume-btn').addEventListener('click', () => {
         AudioSys.playButton();
-        if (state.phase === 'paused') {
-          state.phase = 'playing';
-          AudioSys.startBgm(state.difficulty);
-          pauseOverlay.classList.add('hidden');
-        }
+        resumeGame();
       });
 
       document.getElementById('restart-from-pause-btn').addEventListener('click', startGame);
       document.getElementById('home-from-pause-btn').addEventListener('click', goHome);
-
-      document.getElementById('open-howto-btn').addEventListener('click', () => {
-        startOverlay.classList.add('hidden');
-        howtoOverlay.classList.remove('hidden');
-      });
-
-      document.getElementById('close-howto-btn').addEventListener('click', () => {
-        howtoOverlay.classList.add('hidden');
-        startOverlay.classList.remove('hidden');
-      });
 
       document.getElementById('open-settings-from-start-btn').addEventListener('click', () => {
         state.settingsReturnTo = 'title';
@@ -2275,10 +2316,15 @@
       }
 
       const soundBtn = document.getElementById('sound-btn');
-      soundBtn.addEventListener('click', () => {
-        AudioSys.ensure();
-        AudioSys.muted = !AudioSys.muted;
+      function updateSoundButton() {
         soundBtn.textContent = AudioSys.muted ? '🔇' : '🔊';
+        soundBtn.setAttribute('aria-pressed', String(!AudioSys.muted));
+      }
+      updateSoundButton();
+      soundBtn.addEventListener('click', () => {
+        AudioSys.muted = !AudioSys.muted;
+        updateSoundButton();
+        try { localStorage.setItem(MUTE_KEY, String(AudioSys.muted)); } catch (e) {}
         if (AudioSys.muted) {
           AudioSys.stopBgm();
         } else if (state.phase === 'playing') {
@@ -2505,9 +2551,16 @@
       let lastTime = 0;
       let animFrameId = null;
 
-      function registerOutsideEntry() {
-        state.outsideCount++;
+      function updateOutsideEntry(outsideGround) {
+        if (!outsideGround || state.elapsedTime <= SCORE.outsideGraceSeconds) {
+          state.wasOutsideGround = false;
+          return;
+        }
+        if (state.wasOutsideGround) return;
         state.wasOutsideGround = true;
+        state.outsideCount++;
+        state.score = Math.max(SCORE.minimum, state.score - SCORE.outsideEntryPenalty);
+        state.hudTimer = 0;
         AudioSys.playOutsideWarn();
       }
 
@@ -2517,32 +2570,27 @@
         const roleRate = player.isOni ? -SCORE.oniPenaltyPerSecond : SCORE.escapePerSecond;
         let points = dt * roleRate;
 
-        const outsideGround = state.elapsedTime > SCORE.outsideGraceSeconds &&
-          !isInsideGymXZ(player.pos.x, player.pos.z, GYM.climbMargin) && player.pos.y <= 0.15;
-        if (outsideGround) {
-          const outsideDuration = Math.min(dt, state.elapsedTime - SCORE.outsideGraceSeconds);
+        if (player.pos.y === 0 && !isInsideGymXZ(player.pos.x, player.pos.z, GYM.climbMargin)) {
+          const outsideDuration = Math.min(dt, Math.max(0, state.elapsedTime - SCORE.outsideGraceSeconds));
           state.outsideTime += outsideDuration;
           // Count each second of time penalty once, even if the player is both oni and outside.
           if (!player.isOni) points -= outsideDuration * SCORE.outsidePenaltyPerSecond;
-          if (!state.wasOutsideGround) {
-            registerOutsideEntry();
-            points -= SCORE.outsideEntryPenalty;
-          }
         }
-        state.wasOutsideGround = outsideGround;
         state.score = Math.max(SCORE.minimum, state.score + points);
       }
 
       function animate(now) {
         animFrameId = requestAnimationFrame(animate);
-        const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
+        const dt = Math.min(MAX_MOVEMENT_STEP, lastTime ? (now - lastTime) / 1000 : 0.016);
         lastTime = now;
 
         if (state.phase === 'playing') {
-          const roundDt = Math.min(dt, state.timeLeft);
+          const roundDt = Math.min(state.timeLeft, Math.max(0, (now - roundFrameTime) / 1000));
+          roundFrameTime = Math.max(roundFrameTime, now);
+          const movementDt = Math.min(MAX_MOVEMENT_STEP, roundDt);
           state.timeLeft -= roundDt;
           state.elapsedTime += roundDt;
-          if (state.tagLockTimer > 0) state.tagLockTimer = Math.max(0, state.tagLockTimer - dt);
+          if (state.tagLockTimer > 0) state.tagLockTimer = Math.max(0, state.tagLockTimer - roundDt);
 
           // Countdown tick in last 10 seconds
           const sec = Math.ceil(state.timeLeft);
@@ -2553,7 +2601,7 @@
 
           kids.forEach(k => {
             if (k.immuneTimer > 0) {
-              k.immuneTimer = Math.max(0, k.immuneTimer - dt);
+              k.immuneTimer = Math.max(0, k.immuneTimer - roundDt);
               if (k.immuneTimer === 0) {
                 updateKidAppearance(k);
                 if (k.isPlayer) AudioSys.playImmuneEnd();
@@ -2563,10 +2611,10 @@
 
           updateScoreForFrame(roundDt);
 
-          updatePlayer(roundDt);
+          updatePlayer(movementDt);
           for (let i = 1; i < kids.length; i++) {
             if (state.phase !== 'playing') break;
-            updateAI(kids[i], roundDt);
+            updateAI(kids[i], movementDt);
           }
 
           if (state.phase === 'playing') {
@@ -2632,5 +2680,6 @@
         if (animFrameId) cancelAnimationFrame(animFrameId);
         lastTime = performance.now();
         animate(lastTime);
+        startButton.disabled = false;
       };
     })();

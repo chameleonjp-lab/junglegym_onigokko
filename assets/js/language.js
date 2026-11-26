@@ -158,12 +158,31 @@
     th: 'จับให้ได้สิ!|ช้าไปแล้ว!|ปีนขึ้นไปกัน!|เกือบไปแล้ว!|ทางนี้!|ไปก่อนนะ!'
   };
 
+  const STATUS = {
+    ja: ['ランキング（準備中）', '3D画面を表示できません。ページを読み込み直すか、別のブラウザで開いてください。'],
+    en: ['Rankings (coming soon)', 'The 3D view could not start. Reload the page or open it in another browser.'],
+    es: ['Clasificación (próximamente)', 'No se pudo iniciar la vista 3D. Recarga la página o ábrela en otro navegador.'],
+    'pt-BR': ['Classificação (em breve)', 'Não foi possível iniciar a vista 3D. Recarregue a página ou abra em outro navegador.'],
+    'zh-Hans': ['排行榜（准备中）', '无法启动 3D 画面。请重新加载页面，或换一个浏览器打开。'],
+    fr: ['Classement (bientôt)', 'La vue 3D n’a pas pu démarrer. Rechargez la page ou essayez un autre navigateur.'],
+    de: ['Rangliste (in Vorbereitung)', 'Die 3D-Ansicht konnte nicht starten. Lade die Seite neu oder öffne sie in einem anderen Browser.'],
+    ko: ['순위표 (준비 중)', '3D 화면을 시작할 수 없습니다. 페이지를 새로고침하거나 다른 브라우저에서 열어 주세요.'],
+    ru: ['Рейтинг (скоро)', 'Не удалось открыть 3D-сцену. Перезагрузите страницу или откройте её в другом браузере.'],
+    it: ['Classifica (in arrivo)', 'Impossibile avviare la vista 3D. Ricarica la pagina o aprila in un altro browser.'],
+    'zh-Hant': ['排行榜（準備中）', '無法啟動 3D 畫面。請重新載入頁面，或換一個瀏覽器開啟。'],
+    id: ['Peringkat (segera hadir)', 'Tampilan 3D tidak dapat dimulai. Muat ulang halaman atau buka di peramban lain.'],
+    tr: ['Sıralama (yakında)', '3B görünüm başlatılamadı. Sayfayı yenileyin veya başka bir tarayıcıda açın.'],
+    vi: ['Bảng xếp hạng (sắp có)', 'Không thể mở màn hình 3D. Hãy tải lại trang hoặc mở bằng trình duyệt khác.'],
+    th: ['อันดับ (เร็ว ๆ นี้)', 'เปิดมุมมอง 3 มิติไม่ได้ โปรดโหลดหน้าใหม่หรือเปิดในเบราว์เซอร์อื่น']
+  };
+
   const MESSAGES = Object.fromEntries(Object.entries(DATA).map(([language, groups]) => {
     const entries = GROUPS.flatMap((keys, index) => {
       const words = groups[index].split('|');
       return keys.split(' ').map((key, position) => [key, words[position]]);
     });
-    return [language, Object.fromEntries(entries)];
+    const [rankingPending, graphicsUnavailable] = STATUS[language];
+    return [language, { ...Object.fromEntries(entries), rankingPending, graphicsUnavailable }];
   }));
   const localizedRanks = Object.fromEntries(Object.entries(RANKS).map(([language, value]) => [language, value.split('|')]));
   const localizedSpeech = Object.fromEntries(Object.entries(SPEECH).map(([language, value]) => [language, value.split('|')]));
