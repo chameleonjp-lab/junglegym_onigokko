@@ -564,32 +564,22 @@
       line-height: 1.2;
     }
 
-    .modal-heading {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .modal-heading .modal-title {
-      margin: 0;
-      text-align: start;
-      overflow-wrap: anywhere;
-    }
-
-    .share-button {
+    .x-post-button {
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      width: 100%;
       min-height: 44px;
+      margin-top: 8px;
       padding: 6px 12px;
+      border: 0;
       border-radius: 11px;
       background: #0f172a;
       color: #fff;
-      text-decoration: none;
+      font-family: inherit;
       font-size: 14px;
       font-weight: 800;
+      cursor: pointer;
     }
 
     .home-language {
@@ -597,6 +587,7 @@
       align-items: center;
       justify-content: flex-start;
       gap: 8px;
+      margin-bottom: 12px;
       min-width: 0;
       font-size: 12px;
       font-weight: 700;

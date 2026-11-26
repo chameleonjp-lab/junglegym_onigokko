@@ -18,11 +18,11 @@
 
   const DATA = {
     ja: [
-      'ジャングルジム鬼ごっこ|名前（任意）|難易度|ふつう|むずかしい|鬼むず|鬼5回・落下4回で終了|ゲーム開始|ゲーム説明|設定|Xでシェア|ランキング',
+      'ジャングルジム鬼ごっこ|名前（任意）|難易度|ふつう|むずかしい|鬼むず|鬼5回・落下4回で終了|ゲーム開始|ゲーム説明|設定|Xにシェア|ランキング',
       '2分たったときに逃げる側なら勝ちです。|左スティック|前後左右へ移動。ジムの中では自動でバーの下をくぐります。|右スティック|上下で登り降り、左右で向きを変えます。|鬼になったら|赤い鬼に捕まると交代します。近くの相手に「タッチ！」で鬼を渡せます。タッチした側は最大5秒間、灰色になって守られます。|ふつうは矢印で鬼の方角がわかります。むずかしいは矢印なし。鬼むずは相手が5人です。自分を捕まえた相手へのタッチ返しは禁止。鬼になった5回目か、ジムの外の地面に落ちた4回目で即終了です。|スコアと称号|逃げると+2pt/秒、鬼は−1pt/秒。タッチ成功で+3pt。開始3秒後から、ジムの外の地面に出ると−2pt、逃げる側は外にいる間も−1pt/秒です。最低1pt、逃げ切りは+30/+45/+60pt。称号は10ptから上がり、最高は260ptです。|マウス・WASDで移動 ／ 矢印キーで登り降り・視点 ／ 左クリック・Enterでタッチ|ホームに戻る',
       '移動|登り降り・視点|登る|降りる|手を伸ばす|タッチ！|自分|全画面表示|サウンド切替|一時停止|逃げ側|あなたが鬼！|無敵 {n}秒|ジムの外で減点中',
       '逃げろ！ジムを登ろう！|{name}へのタッチ返しは禁止！|{name}は無敵中！|{name}が鬼になった！|鬼になった！近づいてタッチ！|鬼になった！{name}へのタッチ返しは禁止！|逃げ側に戻った！',
-      'つづける|最初からやり直す|視点の感度|音楽の音量|効果音の音量|とじる|結果|獲得した称号|スコア|ハイスコア|逃げた時間|鬼の時間|ジム外の地上|もういちど遊ぶ|{mode} 逃げ切り勝利！ (+{bonus}pt)|鬼のままタイムアップ|{n}回鬼で即終了|旧配点の記録 {n}pt|{n}秒|{n}回|タッチ成功|鬼になった回数|返し不可|無敵|ジャングルジム鬼ごっこで遊ぼう！|外の地面への落下回数|外の地面に{n}回落ちて即終了'
+      'つづける|最初からやり直す|視点の感度|音楽の音量|効果音の音量|とじる|結果|獲得した称号|スコア|ハイスコア|逃げた時間|鬼の時間|ジム外の地上|もう一度遊ぶ|{mode} 逃げ切り勝利！ (+{bonus}pt)|鬼のままタイムアップ|{n}回鬼で即終了|旧配点の記録 {n}pt|{n}秒|{n}回|タッチ成功|鬼になった回数|返し不可|無敵|ジャングルジム鬼ごっこで遊ぼう！|外の地面への落下回数|外の地面に{n}回落ちて即終了'
     ],
     en: [
       'Jungle Gym Tag|Name (optional)|Difficulty|Normal|Hard|Extreme|Ends after 5 tags received or 4 falls|Start game|How to play|Settings|Share on X|Rankings',
@@ -177,23 +177,23 @@
   };
 
   const RANKING_LABELS = {
-    ja: 'プレイ回数|詳細ランキング|再試行|送信中…|記録しました|送信できませんでした|記録はまだありません|ランキングを読み込めませんでした|以前の共通記録 {n}pt|落下回数',
-    en: 'Plays|Full rankings|Retry|Submitting…|Score saved|Could not submit score|No records yet|Could not load rankings|Previous overall best {n}pt|Falls',
-    es: 'Partidas|Clasificación completa|Reintentar|Enviando…|Puntuación guardada|Error de envío|Aún no hay récords|Error al cargar la clasificación|Récord general anterior {n}pt|Caídas',
-    'pt-BR': 'Partidas|Classificação completa|Tentar de novo|Enviando…|Pontuação salva|Falha ao enviar|Ainda sem recordes|Falha ao carregar a classificação|Recorde geral anterior {n}pt|Quedas',
-    'zh-Hans': '游玩次数|详细排行榜|重试|正在提交…|已保存成绩|提交失败|暂无记录|无法加载排行榜|之前的总纪录 {n}pt|跌落次数',
-    fr: 'Parties|Classement complet|Réessayer|Envoi…|Score enregistré|Échec de l’envoi|Aucun record|Classement indisponible|Ancien record général {n}pt|Chutes',
-    de: 'Spiele|Vollständige Rangliste|Erneut versuchen|Wird gesendet…|Punktzahl gespeichert|Senden fehlgeschlagen|Noch keine Rekorde|Rangliste nicht geladen|Bisherige Gesamtbestleistung {n}pt|Stürze',
-    ko: '플레이 횟수|상세 순위표|다시 시도|전송 중…|점수 저장 완료|점수 전송 실패|아직 기록이 없습니다|순위표를 불러올 수 없습니다|이전 전체 최고 기록 {n}pt|낙하 횟수',
-    ru: 'Игры|Полный рейтинг|Повторить|Отправка…|Результат сохранён|Не удалось отправить|Записей пока нет|Рейтинг недоступен|Прежний общий рекорд {n}pt|Падения',
-    it: 'Partite|Classifica completa|Riprova|Invio…|Punteggio salvato|Invio non riuscito|Nessun record|Classifica non disponibile|Record generale precedente {n}pt|Cadute',
-    'zh-Hant': '遊玩次數|詳細排行榜|重試|正在提交…|已儲存成績|提交失敗|暫無紀錄|無法載入排行榜|之前的總紀錄 {n}pt|跌落次數',
-    id: 'Jumlah main|Peringkat lengkap|Coba lagi|Mengirim…|Skor tersimpan|Skor gagal dikirim|Belum ada rekor|Peringkat gagal dimuat|Rekor umum sebelumnya {n}pt|Jatuh',
-    tr: 'Oynanış sayısı|Tam sıralama|Tekrar dene|Gönderiliyor…|Puan kaydedildi|Puan gönderilemedi|Henüz kayıt yok|Sıralama yüklenemedi|Önceki genel rekor {n}pt|Düşüş',
-    vi: 'Lượt chơi|Bảng xếp hạng đầy đủ|Thử lại|Đang gửi…|Đã lưu điểm|Không thể gửi điểm|Chưa có kỷ lục|Không thể tải bảng xếp hạng|Kỷ lục chung cũ {n}pt|Lần rơi',
-    th: 'จำนวนครั้งที่เล่น|อันดับทั้งหมด|ลองอีกครั้ง|กำลังส่ง…|บันทึกคะแนนแล้ว|ส่งคะแนนไม่สำเร็จ|ยังไม่มีสถิติ|โหลดอันดับไม่สำเร็จ|สถิติรวมเดิม {n}pt|จำนวนครั้งที่ตก'
+    ja: 'プレイ回数|ホーム|再試行|送信中…|記録しました|送信できませんでした|記録はまだありません|ランキングを読み込めませんでした|以前の共通記録 {n}pt|落下回数',
+    en: 'Plays|Home|Retry|Submitting…|Score saved|Could not submit score|No records yet|Could not load rankings|Previous overall best {n}pt|Falls',
+    es: 'Partidas|Inicio|Reintentar|Enviando…|Puntuación guardada|Error de envío|Aún no hay récords|Error al cargar la clasificación|Récord general anterior {n}pt|Caídas',
+    'pt-BR': 'Partidas|Início|Tentar de novo|Enviando…|Pontuação salva|Falha ao enviar|Ainda sem recordes|Falha ao carregar a classificação|Recorde geral anterior {n}pt|Quedas',
+    'zh-Hans': '游玩次数|主页|重试|正在提交…|已保存成绩|提交失败|暂无记录|无法加载排行榜|之前的总纪录 {n}pt|跌落次数',
+    fr: 'Parties|Accueil|Réessayer|Envoi…|Score enregistré|Échec de l’envoi|Aucun record|Classement indisponible|Ancien record général {n}pt|Chutes',
+    de: 'Spiele|Startseite|Erneut versuchen|Wird gesendet…|Punktzahl gespeichert|Senden fehlgeschlagen|Noch keine Rekorde|Rangliste nicht geladen|Bisherige Gesamtbestleistung {n}pt|Stürze',
+    ko: '플레이 횟수|홈|다시 시도|전송 중…|점수 저장 완료|점수 전송 실패|아직 기록이 없습니다|순위표를 불러올 수 없습니다|이전 전체 최고 기록 {n}pt|낙하 횟수',
+    ru: 'Игры|Главная|Повторить|Отправка…|Результат сохранён|Не удалось отправить|Записей пока нет|Рейтинг недоступен|Прежний общий рекорд {n}pt|Падения',
+    it: 'Partite|Home|Riprova|Invio…|Punteggio salvato|Invio non riuscito|Nessun record|Classifica non disponibile|Record generale precedente {n}pt|Cadute',
+    'zh-Hant': '遊玩次數|首頁|重試|正在提交…|已儲存成績|提交失敗|暫無紀錄|無法載入排行榜|之前的總紀錄 {n}pt|跌落次數',
+    id: 'Jumlah main|Beranda|Coba lagi|Mengirim…|Skor tersimpan|Skor gagal dikirim|Belum ada rekor|Peringkat gagal dimuat|Rekor umum sebelumnya {n}pt|Jatuh',
+    tr: 'Oynanış sayısı|Ana sayfa|Tekrar dene|Gönderiliyor…|Puan kaydedildi|Puan gönderilemedi|Henüz kayıt yok|Sıralama yüklenemedi|Önceki genel rekor {n}pt|Düşüş',
+    vi: 'Lượt chơi|Trang chủ|Thử lại|Đang gửi…|Đã lưu điểm|Không thể gửi điểm|Chưa có kỷ lục|Không thể tải bảng xếp hạng|Kỷ lục chung cũ {n}pt|Lần rơi',
+    th: 'จำนวนครั้งที่เล่น|หน้าหลัก|ลองอีกครั้ง|กำลังส่ง…|บันทึกคะแนนแล้ว|ส่งคะแนนไม่สำเร็จ|ยังไม่มีสถิติ|โหลดอันดับไม่สำเร็จ|สถิติรวมเดิม {n}pt|จำนวนครั้งที่ตก'
   };
-  const RANKING_KEYS = 'plays rankingDetail retry submitting submitted submitFailed noRecords boardFailed oldRecord shortFalls'.split(' ');
+  const RANKING_KEYS = 'plays resultHome retry submitting submitted submitFailed noRecords boardFailed oldRecord shortFalls'.split(' ');
 
   const MESSAGES = Object.fromEntries(Object.entries(DATA).map(([language, groups]) => {
     const entries = GROUPS.flatMap((keys, index) => {
