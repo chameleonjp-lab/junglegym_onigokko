@@ -151,7 +151,7 @@
       transform: scale(0.92);
     }
 
-    /* Height & Distance indicator (HUD直下に自然配置して絶対に重ならない) */
+    /* Temporary warnings below the main HUD */
     #sub-hud {
       display: flex;
       flex-wrap: wrap;

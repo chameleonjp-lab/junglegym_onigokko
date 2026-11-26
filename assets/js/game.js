@@ -903,8 +903,6 @@
       const fallCountVal = document.getElementById('fall-count-val');
       const scoreVal = document.getElementById('score-val');
       const scorePill = document.getElementById('score-pill');
-      const heightChip = document.getElementById('height-chip');
-      const targetChip = document.getElementById('target-chip');
       const immuneChip = document.getElementById('immune-chip');
       const outsideChip = document.getElementById('outside-chip');
 
@@ -2118,25 +2116,6 @@
         }
 
         outsideChip.style.display = state.wasOutsideGround ? 'inline-flex' : 'none';
-
-        const levelNum = Math.min(GYM.levels + 1, Math.floor(player.pos.y / GYM.step) + 1);
-        const place = player.pos.y < 0.25 ? t('ground') : t('level', { n: levelNum });
-        heightChip.textContent = player.isCrawling ? `🐾 ${t('crawl', { place })}` : `🪜 ${t('height', { place })}`;
-
-        if (player.isOni) {
-          let minD = Infinity;
-          kids.forEach(k => {
-            if (k.isPlayer) return;
-            if (isTagBlocked(player, k)) return;
-            minD = Math.min(minD, player.pos.distanceTo(k.pos));
-          });
-          const m = Number.isFinite(minD) ? minD.toFixed(1) : '–';
-          targetChip.textContent = `🎯 ${t('closest', { m })}`;
-        } else {
-          const oniKid = kids.find(k => k.isOni);
-          const d = oniKid ? player.pos.distanceTo(oniKid.pos) : 0;
-          targetChip.textContent = `👹 ${t('oniDistance', { name: oniKid ? displayName(oniKid) : '', m: d.toFixed(1) })}`;
-        }
         if (isOniHard()) refreshHudMetrics();
       }
 
