@@ -10,18 +10,23 @@
       const MAX_MOVEMENT_STEP = 0.05;
       let roundFrameTime = 0;
 
-      function shareOnX(message) {
+      function openXPost(message) {
         const intent = new URL('https://x.com/intent/tweet');
         intent.searchParams.set('text', message);
         intent.searchParams.set('url', GAME_URL);
         intent.searchParams.set('hashtags', 'ジャングルジム鬼ごっこ');
-        return intent.href;
+        window.open(intent.href, '_blank', 'noopener,noreferrer');
       }
 
       const languageSelect = document.getElementById('language-select');
-      const homeShare = document.getElementById('home-share');
       const rankingLink = document.getElementById('ranking-link');
       const homePlayCount = document.getElementById('home-play-count');
+      let resultShareText = '';
+
+      document.getElementById('home-x-post').addEventListener('click', () => openXPost(t('sharePrompt')));
+      document.getElementById('result-x-post').addEventListener('click', () => {
+        if (state.phase === 'result') openXPost(resultShareText);
+      });
 
       function rankingHref(mode = 'normal') {
         const url = new URL(rankingLink.href);
@@ -29,11 +34,6 @@
         if (language.current === 'ja') url.searchParams.delete('lang');
         else url.searchParams.set('lang', language.current);
         return url.href;
-      }
-
-      function updateHomeLinks(mode) {
-        homeShare.href = shareOnX(t('sharePrompt'));
-        rankingLink.href = rankingHref(mode);
       }
 
       async function updatePlayCount() {
@@ -48,10 +48,10 @@
 
       languageSelect.addEventListener('change', () => {
         language.set(languageSelect.value);
-        updateHomeLinks(state.difficulty);
+        rankingLink.href = rankingHref(state.difficulty);
         updatePlayCount();
       });
-      updateHomeLinks();
+      rankingLink.href = rankingHref();
       updatePlayCount();
 
       // ============================================================
@@ -2035,18 +2035,16 @@
         document.getElementById('res-tags-label').textContent = cfg.maxOniCount ? `${t('tags')} / ${t('caught')}` : t('tags');
         document.getElementById('res-tags').textContent = cfg.maxOniCount ? `${tags} / ${t('times', { n: state.timesCaught })}` : tags;
         document.getElementById('res-outside').textContent = `${t('time', { n: Math.round(state.outsideTime) })} / ${t('times', { n: state.outsideCount })}`;
-        document.getElementById('res-falls').textContent = t('times', { n: state.outsideFalls });
         const resultName = document.getElementById('result-player-name');
         resultName.textContent = state.playerName;
         resultName.hidden = !state.playerName;
-        const shareText = [
+        resultShareText = [
           `${t('title')} · ${t(state.difficulty)}`,
           `${t('score')} ${finalScore}pt`,
           `${t('escapeTime')} ${t('time', { n: Math.round(state.escapeTime) })}`,
           `${t('oniTime')} ${t('time', { n: Math.round(state.oniTime) })}`,
           `${t('shortFalls')} ${t('times', { n: state.outsideFalls })}`
         ].join('\n');
-        document.getElementById('result-share').href = shareOnX(shareText);
         document.getElementById('result-ranking-link').href = rankingHref(state.difficulty);
 
         showFromTop(resultOverlay);
@@ -2147,7 +2145,7 @@
             button.setAttribute('aria-pressed', String(button === btn));
           });
           state.difficulty = btn.dataset.diff;
-          updateHomeLinks(state.difficulty);
+          rankingLink.href = rankingHref(state.difficulty);
         });
       });
 
