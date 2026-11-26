@@ -176,13 +176,34 @@
     th: ['อันดับ (เร็ว ๆ นี้)', 'เปิดมุมมอง 3 มิติไม่ได้ โปรดโหลดหน้าใหม่หรือเปิดในเบราว์เซอร์อื่น']
   };
 
+  const RANKING_LABELS = {
+    ja: 'プレイ回数|詳細ランキング|再試行|送信中…|記録しました|送信できませんでした|記録はまだありません|ランキングを読み込めませんでした|以前の共通記録 {n}pt|落下回数',
+    en: 'Plays|Full rankings|Retry|Submitting…|Score saved|Could not submit score|No records yet|Could not load rankings|Previous overall best {n}pt|Falls',
+    es: 'Partidas|Clasificación completa|Reintentar|Enviando…|Puntuación guardada|Error de envío|Aún no hay récords|Error al cargar la clasificación|Récord general anterior {n}pt|Caídas',
+    'pt-BR': 'Partidas|Classificação completa|Tentar de novo|Enviando…|Pontuação salva|Falha ao enviar|Ainda sem recordes|Falha ao carregar a classificação|Recorde geral anterior {n}pt|Quedas',
+    'zh-Hans': '游玩次数|详细排行榜|重试|正在提交…|已保存成绩|提交失败|暂无记录|无法加载排行榜|之前的总纪录 {n}pt|跌落次数',
+    fr: 'Parties|Classement complet|Réessayer|Envoi…|Score enregistré|Échec de l’envoi|Aucun record|Classement indisponible|Ancien record général {n}pt|Chutes',
+    de: 'Spiele|Vollständige Rangliste|Erneut versuchen|Wird gesendet…|Punktzahl gespeichert|Senden fehlgeschlagen|Noch keine Rekorde|Rangliste nicht geladen|Bisherige Gesamtbestleistung {n}pt|Stürze',
+    ko: '플레이 횟수|상세 순위표|다시 시도|전송 중…|점수 저장 완료|점수 전송 실패|아직 기록이 없습니다|순위표를 불러올 수 없습니다|이전 전체 최고 기록 {n}pt|낙하 횟수',
+    ru: 'Игры|Полный рейтинг|Повторить|Отправка…|Результат сохранён|Не удалось отправить|Записей пока нет|Рейтинг недоступен|Прежний общий рекорд {n}pt|Падения',
+    it: 'Partite|Classifica completa|Riprova|Invio…|Punteggio salvato|Invio non riuscito|Nessun record|Classifica non disponibile|Record generale precedente {n}pt|Cadute',
+    'zh-Hant': '遊玩次數|詳細排行榜|重試|正在提交…|已儲存成績|提交失敗|暫無紀錄|無法載入排行榜|之前的總紀錄 {n}pt|跌落次數',
+    id: 'Jumlah main|Peringkat lengkap|Coba lagi|Mengirim…|Skor tersimpan|Skor gagal dikirim|Belum ada rekor|Peringkat gagal dimuat|Rekor umum sebelumnya {n}pt|Jatuh',
+    tr: 'Oynanış sayısı|Tam sıralama|Tekrar dene|Gönderiliyor…|Puan kaydedildi|Puan gönderilemedi|Henüz kayıt yok|Sıralama yüklenemedi|Önceki genel rekor {n}pt|Düşüş',
+    vi: 'Lượt chơi|Bảng xếp hạng đầy đủ|Thử lại|Đang gửi…|Đã lưu điểm|Không thể gửi điểm|Chưa có kỷ lục|Không thể tải bảng xếp hạng|Kỷ lục chung cũ {n}pt|Lần rơi',
+    th: 'จำนวนครั้งที่เล่น|อันดับทั้งหมด|ลองอีกครั้ง|กำลังส่ง…|บันทึกคะแนนแล้ว|ส่งคะแนนไม่สำเร็จ|ยังไม่มีสถิติ|โหลดอันดับไม่สำเร็จ|สถิติรวมเดิม {n}pt|จำนวนครั้งที่ตก'
+  };
+  const RANKING_KEYS = 'plays rankingDetail retry submitting submitted submitFailed noRecords boardFailed oldRecord shortFalls'.split(' ');
+
   const MESSAGES = Object.fromEntries(Object.entries(DATA).map(([language, groups]) => {
     const entries = GROUPS.flatMap((keys, index) => {
       const words = groups[index].split('|');
       return keys.split(' ').map((key, position) => [key, words[position]]);
     });
     const [rankingPending, graphicsUnavailable] = STATUS[language];
-    return [language, { ...Object.fromEntries(entries), rankingPending, graphicsUnavailable }];
+    const labels = RANKING_LABELS[language].split('|');
+    const ranking = Object.fromEntries(RANKING_KEYS.map((key, index) => [key, labels[index]]));
+    return [language, { ...Object.fromEntries(entries), ...ranking, rankingPending, graphicsUnavailable }];
   }));
   const localizedRanks = Object.fromEntries(Object.entries(RANKS).map(([language, value]) => [language, value.split('|')]));
   const localizedSpeech = Object.fromEntries(Object.entries(SPEECH).map(([language, value]) => [language, value.split('|')]));

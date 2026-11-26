@@ -3,6 +3,7 @@
 
       const language = window.JungleLanguage;
       const { t } = language;
+      const ranking = window.JungleRanking;
       const GAME_URL = document.querySelector('link[rel="canonical"]').href;
       const PLAYER_NAME_KEY = 'jungle_gym_tag_player_name';
       const MUTE_KEY = 'jungle_gym_tag_muted_v1';
@@ -11,29 +12,47 @@
 
       function shareOnX(message) {
         const intent = new URL('https://x.com/intent/tweet');
-        const url = new URL(GAME_URL);
-        if (language.current !== 'ja') url.searchParams.set('lang', language.current);
         intent.searchParams.set('text', message);
-        intent.searchParams.set('url', url.href);
-        intent.searchParams.set('hashtags', language.current === 'ja' ? 'ジャングルジム鬼ごっこ' : 'JungleGymTag');
+        intent.searchParams.set('url', GAME_URL);
+        intent.searchParams.set('hashtags', 'ジャングルジム鬼ごっこ');
         return intent.href;
       }
 
       const languageSelect = document.getElementById('language-select');
       const homeShare = document.getElementById('home-share');
       const rankingLink = document.getElementById('ranking-link');
-      function updateHomeLinks() {
-        homeShare.href = shareOnX(t('sharePrompt'));
-        const ranking = new URL(rankingLink.href);
-        if (language.current === 'ja') ranking.searchParams.delete('lang');
-        else ranking.searchParams.set('lang', language.current);
-        rankingLink.href = ranking.href;
+      const homePlayCount = document.getElementById('home-play-count');
+
+      function rankingHref(mode = 'normal') {
+        const url = new URL(rankingLink.href);
+        url.searchParams.set('difficulty', mode);
+        if (language.current === 'ja') url.searchParams.delete('lang');
+        else url.searchParams.set('lang', language.current);
+        return url.href;
       }
+
+      function updateHomeLinks(mode) {
+        homeShare.href = shareOnX(t('sharePrompt'));
+        rankingLink.href = rankingHref(mode);
+      }
+
+      async function updatePlayCount() {
+        try {
+          const [stats] = await ranking.stats();
+          if (!Number.isSafeInteger(stats.total_play_count) || stats.total_play_count < 0) return;
+          const total = Math.max(stats.total_play_count, Number(homePlayCount.dataset.count || 0));
+          homePlayCount.dataset.count = total;
+          homePlayCount.textContent = new Intl.NumberFormat(language.current).format(total);
+        } catch (error) {}
+      }
+
       languageSelect.addEventListener('change', () => {
         language.set(languageSelect.value);
-        updateHomeLinks();
+        updateHomeLinks(state.difficulty);
+        updatePlayCount();
       });
       updateHomeLinks();
+      updatePlayCount();
 
       // ============================================================
       // 1. Audio Engine (Web Audio API: 難易度別BGM + 充実SE)
@@ -228,7 +247,7 @@
         outsideEntryPenalty: 2,
         outsideGraceSeconds: 3
       };
-      const BEST_SCORE_KEY = 'jungle_gym_tag_best_v2';
+      const BEST_SCORE_KEY = 'jungle_gym_tag_best_by_mode_v1';
 
       const RANK_TITLES = [
         [1, '🐣 見習いチャレンジャー'],
@@ -291,7 +310,10 @@
         elapsedTime: 0,
         lastTickSec: 120,
         score: SCORE.minimum,
-        bestScore: 0,
+        bestScores: {},
+        previousBestScore: 0,
+        rankingRun: null,
+        rankingResult: null,
         legacyBestScore: 0,
         playerName: '',
         escapeTime: 0,
@@ -315,7 +337,9 @@
       };
 
       try {
-        state.bestScore = parseInt(localStorage.getItem(BEST_SCORE_KEY), 10) || 0;
+        state.previousBestScore = parseInt(localStorage.getItem('jungle_gym_tag_best_v2'), 10) || 0;
+        const bests = JSON.parse(localStorage.getItem(BEST_SCORE_KEY));
+        if (bests && typeof bests === 'object') state.bestScores = bests;
         state.legacyBestScore = parseInt(localStorage.getItem('jungle_gym_tag_best_v1'), 10) || 0;
         const savedSens = localStorage.getItem('jungle_gym_tag_sens_v1');
         if (savedSens) state.cameraSensitivity = Math.min(2.5, Math.max(0.4, parseFloat(savedSens) || 1.0));
@@ -1511,10 +1535,10 @@
         updateOutsideEntry(outsideGround);
 
         const fallLimit = getDiffCfg().maxOutsideFalls;
-        if (fallLimit && outsideGround && previousHeight > 0) {
+        if (outsideGround && previousHeight > 0) {
           state.outsideFalls++;
           state.hudTimer = 0;
-          if (state.outsideFalls >= fallLimit) {
+          if (fallLimit && state.outsideFalls >= fallLimit) {
             updateHUD();
             finishGame('fall_max');
             return;
@@ -2009,6 +2033,7 @@
         bannerEl.classList.remove('show');
         state.bannerTimer = 0;
         startOverlay.classList.remove('hidden');
+        updatePlayCount();
         resetPositions();
         setOni(kids[1], false);
         updateEdgeArrows();
@@ -2115,6 +2140,7 @@
         refreshHudMetrics();
         updateEdgeArrows();
         roundFrameTime = performance.now();
+        state.rankingRun = ranking?.start(state.difficulty, state.playerName);
       }
 
       function finishGame(reason = 'timeout') {
@@ -2128,10 +2154,10 @@
         const won = reason === 'timeout' && !player.isOni;
         if (won) state.score += cfg.clearBonus;
         const finalScore = getDisplayedScore();
-        if (finalScore > state.bestScore) {
-          state.bestScore = finalScore;
-          try { localStorage.setItem(BEST_SCORE_KEY, String(state.bestScore)); } catch (e) {}
-        }
+        const savedBest = state.bestScores[state.difficulty];
+        const best = Math.max(Number.isSafeInteger(savedBest) ? savedBest : 0, finalScore);
+        state.bestScores[state.difficulty] = best;
+        try { localStorage.setItem(BEST_SCORE_KEY, JSON.stringify(state.bestScores)); } catch (e) {}
 
         AudioSys.stopBgm();
         AudioSys.playFinish(won);
@@ -2155,25 +2181,81 @@
         const rankTitle = getRankTitle(finalScore);
         document.getElementById('res-rank-title').textContent = rankTitle;
         document.getElementById('res-score').textContent = `${finalScore}pt`;
-        document.getElementById('res-best').textContent = `${state.bestScore}pt`;
+        document.getElementById('res-best').textContent = `${best}pt`;
         const legacyBest = document.getElementById('res-legacy-best');
-        legacyBest.hidden = state.legacyBestScore <= 0;
-        if (!legacyBest.hidden) legacyBest.textContent = t('legacy', { n: state.legacyBestScore });
+        const previousRecords = [];
+        if (state.previousBestScore > 0) previousRecords.push(t('oldRecord', { n: state.previousBestScore }));
+        if (state.legacyBestScore > 0) previousRecords.push(t('legacy', { n: state.legacyBestScore }));
+        legacyBest.hidden = previousRecords.length === 0;
+        legacyBest.textContent = previousRecords.join(' / ');
         document.getElementById('res-escape-time').textContent = t('time', { n: Math.round(state.escapeTime) });
         document.getElementById('res-oni-time').textContent = t('time', { n: Math.round(state.oniTime) });
         const tags = t('times', { n: state.tagsLanded });
         document.getElementById('res-tags-label').textContent = cfg.maxOniCount ? `${t('tags')} / ${t('caught')}` : t('tags');
         document.getElementById('res-tags').textContent = cfg.maxOniCount ? `${tags} / ${t('times', { n: state.timesCaught })}` : tags;
         document.getElementById('res-outside').textContent = `${t('time', { n: Math.round(state.outsideTime) })} / ${t('times', { n: state.outsideCount })}`;
-        document.getElementById('res-fall-card').hidden = !cfg.maxOutsideFalls;
         document.getElementById('res-falls').textContent = t('times', { n: state.outsideFalls });
         const resultName = document.getElementById('result-player-name');
         resultName.textContent = state.playerName;
         resultName.hidden = !state.playerName;
-        document.getElementById('result-share').href = shareOnX(`${t('title')}\n${t(state.difficulty)} · ${t('score')} ${finalScore}pt\n${rankTitle}`);
+        const shareText = [
+          `${t('title')} · ${t(state.difficulty)}`,
+          `${t('score')} ${finalScore}pt`,
+          `${t('escapeTime')} ${t('time', { n: Math.round(state.escapeTime) })}`,
+          `${t('oniTime')} ${t('time', { n: Math.round(state.oniTime) })}`,
+          `${t('shortFalls')} ${t('times', { n: state.outsideFalls })}`
+        ].join('\n');
+        document.getElementById('result-share').href = shareOnX(shareText);
+        document.getElementById('result-ranking-link').href = rankingHref(state.difficulty);
 
         resultOverlay.classList.remove('hidden');
+        state.rankingResult = { run: state.rankingRun, mode: state.difficulty, score: finalScore };
+        showResultRanking(state.rankingResult);
       }
+
+      const rankingStatus = document.getElementById('result-ranking-status');
+      const rankingRetry = document.getElementById('ranking-retry');
+      const rankingList = document.getElementById('result-ranking-list');
+
+      async function showResultRanking(result) {
+        const { run, mode, score } = result;
+        const stillVisible = () => state.phase === 'result' && state.rankingResult === result;
+        rankingRetry.hidden = true;
+        rankingList.replaceChildren();
+        rankingStatus.textContent = '';
+        let message = '';
+        let retry = false;
+
+        if (run?.p_display_name) {
+          rankingStatus.textContent = t('submitting');
+          const saved = await ranking.finish(run, score);
+          message = t(saved ? 'submitted' : 'submitFailed');
+          retry = !saved;
+        }
+
+        try {
+          const rows = await ranking.board(mode);
+          if (!Array.isArray(rows) || rows.length > 30) throw new Error('Invalid ranking');
+          if (!stillVisible()) return;
+          for (const row of rows) {
+            const li = document.createElement('li');
+            for (const value of [row.rank, row.display_name, `${row.score}pt`]) {
+              const cell = document.createElement('span');
+              cell.textContent = value;
+              li.append(cell);
+            }
+            rankingList.append(li);
+          }
+          if (!rows.length) message = [message, t('noRecords')].filter(Boolean).join(' · ');
+        } catch (error) {
+          message = [message, t('boardFailed')].filter(Boolean).join(' · ');
+          retry = true;
+        }
+        if (!stillVisible()) return;
+        rankingStatus.textContent = message;
+        rankingRetry.hidden = !retry;
+      }
+      rankingRetry.addEventListener('click', () => showResultRanking(state.rankingResult));
 
       function updateHUD() {
         const cfg = getDiffCfg();
@@ -2224,7 +2306,7 @@
       try { playerNameInput.value = localStorage.getItem(PLAYER_NAME_KEY) || ''; } catch (error) {}
 
       function savePlayerName() {
-        const name = Array.from(playerNameInput.value.trim().normalize()).slice(0, 24).join('');
+        const name = Array.from(playerNameInput.value.trim().normalize().replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim()).slice(0, 24).join('');
         try {
           if (name) localStorage.setItem(PLAYER_NAME_KEY, name);
           else localStorage.removeItem(PLAYER_NAME_KEY);
@@ -2248,6 +2330,7 @@
             button.setAttribute('aria-pressed', String(button === btn));
           });
           state.difficulty = btn.dataset.diff;
+          updateHomeLinks(state.difficulty);
         });
       });
 
