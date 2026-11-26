@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ジャングルジム鬼ごっこ 3D</title>
   <link rel="canonical" href="https://chameleonjp-lab.github.io/junglegym_onigokko/" />
-  <meta name="chameleonjp-release" content="junglegym_onigokko-20261126-04" />
+  <meta name="chameleonjp-release" content="junglegym_onigokko-20261126-05" />
   <meta name="description" content="カラフルなジャングルジムを登り降りしながら、鬼から逃げてスコアを競おう。" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="ジャングルジム鬼ごっこ" />
@@ -20,7 +20,7 @@
   <meta name="twitter:description" content="カラフルなジャングルジムを登り降りしながら、鬼から逃げてスコアを競おう。" />
   <meta name="twitter:image" content="https://chameleonjp-lab.github.io/junglegym_onigokko/assets/junglegym-social-v1.jpg" />
   <meta name="twitter:image:alt" content="カラフルなジャングルジムで赤い鬼から青い帽子の子が逃げる" />
-  <link rel="stylesheet" href="./assets/css/game.css?v=9" />
+  <link rel="stylesheet" href="./assets/css/game.css?v=10" />
 </head>
 <body>
   <div id="game-container" class="title-screen">
@@ -30,31 +30,33 @@
     <div id="speech-bubbles"></div>
     <div id="edge-arrows"></div>
 
-    <!-- Top HUD -->
-    <div id="hud">
-      <div id="hud-left-col">
-        <div class="hud-group">
-          <div id="role-badge" class="hud-pill runner">🏃 逃げ側</div>
-          <div class="hud-pill">⏱ <span id="timer-val">120秒</span></div>
-          <div class="hud-pill" id="oni-count-pill" aria-label="鬼になった回数" data-i18n-aria="caught" hidden>👹 <span id="oni-count-val">0/5</span></div>
-          <div class="hud-pill" id="fall-count-pill" aria-label="外の地面への落下回数" data-i18n-aria="falls" hidden>⬇️ <span id="fall-count-val">0/4</span></div>
-          <div class="hud-pill" id="score-pill">⭐ <span id="score-val">1</span></div>
+    <div id="hud-layer">
+      <!-- Top HUD -->
+      <div id="hud">
+        <div id="hud-left-col">
+          <div class="hud-group">
+            <div id="role-badge" class="hud-pill runner">🏃 逃げ側</div>
+            <div class="hud-pill">⏱ <span id="timer-val">120秒</span></div>
+            <div class="hud-pill" id="oni-count-pill" aria-label="鬼になった回数" data-i18n-aria="caught" hidden>👹 <span id="oni-count-val">0/5</span></div>
+            <div class="hud-pill" id="fall-count-pill" aria-label="外の地面への落下回数" data-i18n-aria="falls" hidden>⬇️ <span id="fall-count-val">0/4</span></div>
+            <div class="hud-pill" id="score-pill">⭐ <span id="score-val">1</span></div>
+          </div>
+          <!-- Temporary warnings -->
+          <div id="sub-hud">
+            <div class="mini-chip" id="immune-chip" style="display:none; background:rgba(100,116,139,0.88);">🛡️ 無敵(グレー): 5.0秒</div>
+            <div class="mini-chip" id="outside-chip" data-i18n="outsideWarning" style="display:none; background:rgba(220,38,38,0.88);">⚠️ ジムの外で減点中</div>
+          </div>
         </div>
-        <!-- Temporary warnings -->
-        <div id="sub-hud">
-          <div class="mini-chip" id="immune-chip" style="display:none; background:rgba(100,116,139,0.88);">🛡️ 無敵(グレー): 5.0秒</div>
-          <div class="mini-chip" id="outside-chip" data-i18n="outsideWarning" style="display:none; background:rgba(220,38,38,0.88);">⚠️ ジムの外で減点中</div>
+        <div class="hud-group" id="hud-actions">
+          <button id="fullscreen-btn" class="hud-btn" title="全画面表示" aria-label="全画面表示" data-i18n-aria="fullscreen">⛶</button>
+          <button id="sound-btn" class="hud-btn" title="サウンド切替" aria-label="サウンド切替" data-i18n-aria="sound">🔊</button>
+          <button id="pause-btn" class="hud-btn" title="一時停止" aria-label="一時停止" data-i18n-aria="pause">⏸</button>
         </div>
       </div>
-      <div class="hud-group" id="hud-actions">
-        <button id="fullscreen-btn" class="hud-btn" title="全画面表示" aria-label="全画面表示" data-i18n-aria="fullscreen">⛶</button>
-        <button id="sound-btn" class="hud-btn" title="サウンド切替" aria-label="サウンド切替" data-i18n-aria="sound">🔊</button>
-        <button id="pause-btn" class="hud-btn" title="一時停止" aria-label="一時停止" data-i18n-aria="pause">⏸</button>
-      </div>
-    </div>
 
-    <!-- Dynamic Banner -->
-    <div id="banner"></div>
+      <!-- Dynamic Banner -->
+      <div id="banner"></div>
+    </div>
 
     <!-- Dual Sticks & Oni Touch Button -->
     <div id="controls-layer">
@@ -249,7 +251,7 @@
   </div>
 
   <script src="./assets/vendor/three-r128.min.js"></script>
-  <script src="./assets/js/language.js?v=6"></script>
+  <script src="./assets/js/language.js?v=7"></script>
   <script src="./assets/js/ranking.js?v=1"></script>
   <script src="./assets/js/game.js?v=12"></script>
 </body>
