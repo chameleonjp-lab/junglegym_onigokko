@@ -47,15 +47,6 @@
           <div class="mini-chip" id="immune-chip" style="display:none; background:rgba(100,116,139,0.88);">🛡️ 無敵(グレー): 5.0秒</div>
           <div class="mini-chip" id="outside-chip" data-i18n="outsideWarning" style="display:none; background:rgba(220,38,38,0.88);">⚠️ ジムの外で減点中</div>
         </div>
-        <section id="gym-map" aria-labelledby="gym-map-title" hidden>
-          <h2 id="gym-map-title" class="visually-hidden" data-i18n="map">3Dマップ</h2>
-          <canvas id="gym-map-canvas" width="328" height="252" aria-hidden="true"></canvas>
-          <ul class="gym-map-legend" aria-labelledby="gym-map-title">
-            <li class="map-self" data-i18n="self">自分</li>
-            <li class="map-oni" data-i18n="oni">鬼</li>
-            <li class="map-runner" data-i18n="others">ほかの子</li>
-          </ul>
-        </section>
       </div>
       <div class="hud-group" id="hud-actions">
         <button id="fullscreen-btn" class="hud-btn" title="全画面表示" aria-label="全画面表示" data-i18n-aria="fullscreen">⛶</button>
@@ -155,7 +146,7 @@
           </div>
           <div class="guide-box full modes-guide">
             <h3 class="guide-box-title" data-i18n="difficulty">難易度</h3>
-            <p class="guide-box-desc" data-i18n="modeHelp">ふつうは矢印で鬼の方角がわかります。むずかしいは矢印なし。鬼むずは相手が5人で、3Dマップが使えます。タッチ返しは禁止。鬼になった5回目か、ジムの外の地面に落ちた4回目で即終了です。</p>
+            <p class="guide-box-desc" data-i18n="modeHelp">ふつうは矢印で鬼の方角がわかります。むずかしいは矢印なし。鬼むずは相手が5人です。自分を捕まえた相手へのタッチ返しは禁止。鬼になった5回目か、ジムの外の地面に落ちた4回目で即終了です。</p>
           </div>
           <div class="guide-box full points-guide">
             <h3 class="guide-box-title" data-i18n="pointsRules">スコアと称号</h3>
@@ -268,7 +259,7 @@
   </div>
 
   <script src="./assets/vendor/three-r128.min.js"></script>
-  <script src="./assets/js/language.js?v=4"></script>
+  <script src="./assets/js/language.js?v=5"></script>
   <script src="./assets/js/ranking.js?v=1"></script>
   <script src="./assets/js/game.js?v=10"></script>
 </body>
