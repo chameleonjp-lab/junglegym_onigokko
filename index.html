@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ジャングルジム鬼ごっこ 3D</title>
   <link rel="canonical" href="https://chameleonjp-lab.github.io/junglegym_onigokko/" />
-  <meta name="chameleonjp-release" content="junglegym_onigokko-20261126-01" />
+  <meta name="chameleonjp-release" content="junglegym_onigokko-20261126-02" />
   <meta name="description" content="カラフルなジャングルジムを登り降りしながら、鬼から逃げてスコアを競おう。" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="ジャングルジム鬼ごっこ" />
@@ -20,7 +20,7 @@
   <meta name="twitter:description" content="カラフルなジャングルジムを登り降りしながら、鬼から逃げてスコアを競おう。" />
   <meta name="twitter:image" content="https://chameleonjp-lab.github.io/junglegym_onigokko/assets/junglegym-social-v1.jpg" />
   <meta name="twitter:image:alt" content="カラフルなジャングルジムで赤い鬼から青い帽子の子が逃げる" />
-  <link rel="stylesheet" href="./assets/css/game.css?v=7" />
+  <link rel="stylesheet" href="./assets/css/game.css?v=8" />
 </head>
 <body>
   <div id="game-container" class="title-screen">
@@ -107,9 +107,12 @@
     <!-- Start Modal (Home) -->
     <div id="start-overlay" class="overlay">
       <div class="modal-card home-card">
-        <div class="home-language">
-          <label for="language-select" lang="en">language</label>
-          <select id="language-select"></select>
+        <div class="modal-heading">
+          <div class="home-language">
+            <label for="language-select" lang="en">language</label>
+            <select id="language-select"></select>
+          </div>
+          <a id="home-share" class="share-button" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
         </div>
         <h1 class="modal-title" data-i18n="title">ジャングルジム鬼ごっこ</h1>
         <div class="home-name">
@@ -127,7 +130,6 @@
         <p class="ranking-plays"><span data-i18n="plays">プレイ回数</span> <strong id="home-play-count">–</strong></p>
         <button id="open-howto-btn" type="button" class="secondary-btn" data-i18n="help">ゲーム説明</button>
         <button id="open-settings-from-start-btn" type="button" class="secondary-btn" data-i18n="settings">設定</button>
-        <a id="home-share" class="secondary-btn action-link" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
         <a id="ranking-link" class="secondary-btn action-link" data-i18n="ranking" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=junglegym_onigokko">ランキング</a>
       </div>
     </div>
@@ -209,7 +211,10 @@
     <div id="result-overlay" class="overlay hidden">
       <div class="modal-card">
         <div id="result-badge" class="result-badge win">🎉 逃げ切り勝利！</div>
-        <h2 class="modal-title" data-i18n="result">結果</h2>
+        <div class="modal-heading">
+          <h2 class="modal-title" data-i18n="result">結果</h2>
+          <a id="result-share" class="share-button" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
+        </div>
         <p id="result-player-name" class="modal-sub" dir="auto" hidden></p>
 
         <div class="rank-title-box">
@@ -250,7 +255,6 @@
         </div>
 
         <button id="replay-btn" type="button" class="primary-btn" data-i18n="replay">もういちど遊ぶ</button>
-        <a id="result-share" class="secondary-btn action-link" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
         <section class="result-ranking" aria-labelledby="result-ranking-title">
           <h3 id="result-ranking-title" data-i18n="ranking">ランキング</h3>
           <p id="result-ranking-status" role="status"></p>
@@ -266,6 +270,6 @@
   <script src="./assets/vendor/three-r128.min.js"></script>
   <script src="./assets/js/language.js?v=4"></script>
   <script src="./assets/js/ranking.js?v=1"></script>
-  <script src="./assets/js/game.js?v=9"></script>
+  <script src="./assets/js/game.js?v=10"></script>
 </body>
 </html>

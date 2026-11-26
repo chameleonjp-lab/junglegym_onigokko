@@ -372,13 +372,18 @@
       const howtoOverlay = document.getElementById('howto-overlay');
       const startButton = document.getElementById('start-btn');
 
+      function showFromTop(overlay) {
+        overlay.classList.remove('hidden');
+        overlay.querySelector('.modal-card').scrollTop = 0;
+      }
+
       document.getElementById('open-howto-btn').addEventListener('click', () => {
         startOverlay.classList.add('hidden');
         howtoOverlay.classList.remove('hidden');
       });
       document.getElementById('close-howto-btn').addEventListener('click', () => {
         howtoOverlay.classList.add('hidden');
-        startOverlay.classList.remove('hidden');
+        showFromTop(startOverlay);
       });
 
       let renderer;
@@ -2032,7 +2037,7 @@
         resultOverlay.classList.add('hidden');
         bannerEl.classList.remove('show');
         state.bannerTimer = 0;
-        startOverlay.classList.remove('hidden');
+        showFromTop(startOverlay);
         updatePlayCount();
         resetPositions();
         setOni(kids[1], false);
@@ -2208,7 +2213,7 @@
         document.getElementById('result-share').href = shareOnX(shareText);
         document.getElementById('result-ranking-link').href = rankingHref(state.difficulty);
 
-        resultOverlay.classList.remove('hidden');
+        showFromTop(resultOverlay);
         state.rankingResult = { run: state.rankingRun, mode: state.difficulty, score: finalScore };
         showResultRanking(state.rankingResult);
       }
@@ -2393,7 +2398,7 @@
         if (state.settingsReturnTo === 'pause') {
           pauseOverlay.classList.remove('hidden');
         } else {
-          startOverlay.classList.remove('hidden');
+          showFromTop(startOverlay);
         }
       });
 

@@ -646,18 +646,47 @@
       line-height: 1.2;
     }
 
+    .modal-heading {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .modal-heading .modal-title {
+      margin: 0;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+
+    .share-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 6px 12px;
+      border-radius: 11px;
+      background: #0f172a;
+      color: #fff;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
     .home-language {
       display: flex;
       align-items: center;
       justify-content: flex-start;
       gap: 8px;
-      margin-bottom: 12px;
+      min-width: 0;
       font-size: 12px;
       font-weight: 700;
       color: #334155;
     }
 
     #language-select {
+      min-width: 0;
       max-width: min(68%, 180px);
       min-height: 38px;
       padding: 5px 9px;
