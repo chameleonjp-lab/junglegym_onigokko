@@ -173,7 +173,7 @@
       width: fit-content;
     }
 
-    #oni-count-pill[hidden], .oni-hard-mode #score-pill,
+    #oni-count-pill[hidden], #fall-count-pill[hidden], .oni-hard-mode #score-pill,
     .oni-hard-mode #height-chip, .oni-hard-mode #target-chip {
       display: none;
     }
@@ -226,6 +226,7 @@
       display: inline-flex;
       align-items: center;
       gap: 3px;
+      white-space: nowrap;
     }
 
     .gym-map-legend li::before {
