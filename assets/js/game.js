@@ -1768,6 +1768,26 @@
       // ============================================================
       // 12. Dual Virtual Joysticks (Multi-Touch + Mouse)
       // ============================================================
+      function blockBrowserZoom(event) {
+        if (state.phase === 'playing' && event.cancelable) event.preventDefault();
+      }
+
+      function handlePlayfieldTouch(event) {
+        const onPlayfield = event.target.closest?.('#game-canvas, .stick-zone, #touch-btn');
+        // Leave ordinary HUD taps to the browser so pause and sound still receive a click.
+        if (onPlayfield || (event.type === 'touchmove' && event.touches.length > 1)) {
+          blockBrowserZoom(event);
+        }
+      }
+
+      // Cancel Safari's native touch and zoom actions separately from the pointer input.
+      for (const type of ['touchstart', 'touchmove', 'touchend']) {
+        container.addEventListener(type, handlePlayfieldTouch, { passive: false });
+      }
+      for (const type of ['gesturestart', 'gesturechange']) {
+        document.addEventListener(type, blockBrowserZoom, { capture: true, passive: false });
+      }
+
       function bindStick(zoneId, knobId, onChange) {
         const zone = document.getElementById(zoneId);
         const knob = document.getElementById(knobId);
