@@ -6,7 +6,7 @@
   <title>ジャングルジム鬼ごっこ 3D</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <link rel="canonical" href="https://chameleonjp-lab.github.io/junglegym_onigokko/" />
-  <link rel="stylesheet" href="./assets/css/game.css?v=4" />
+  <link rel="stylesheet" href="./assets/css/game.css?v=5" />
 </head>
 <body>
   <div id="game-container" class="title-screen">
@@ -22,7 +22,8 @@
         <div class="hud-group">
           <div id="role-badge" class="hud-pill runner">🏃 逃げ側</div>
           <div class="hud-pill">⏱ <span id="timer-val">120秒</span></div>
-          <div class="hud-pill" id="oni-count-pill" aria-label="鬼になった回数" data-i18n-aria="caught" hidden>👹 <span id="oni-count-val">0/6</span></div>
+          <div class="hud-pill" id="oni-count-pill" aria-label="鬼になった回数" data-i18n-aria="caught" hidden>👹 <span id="oni-count-val">0/5</span></div>
+          <div class="hud-pill" id="fall-count-pill" aria-label="外の地面への落下回数" data-i18n-aria="falls" hidden>⬇️ <span id="fall-count-val">0/4</span></div>
           <div class="hud-pill" id="score-pill">⭐ <span id="score-val">1</span></div>
         </div>
         <!-- Sub HUD -->
@@ -104,7 +105,7 @@
         <div class="diff-row" role="group" aria-label="難易度" data-i18n-aria="difficulty">
           <button type="button" class="diff-btn selected" data-diff="normal" data-i18n="normal" aria-pressed="true">ふつう</button>
           <button type="button" class="diff-btn" data-diff="hard" data-i18n="hard" aria-pressed="false">むずかしい</button>
-          <button type="button" class="diff-btn" data-diff="oni_hard" aria-pressed="false"><span data-i18n="oni_hard">鬼むず</span><small data-i18n="six">6回鬼で即終了</small></button>
+          <button type="button" class="diff-btn" data-diff="oni_hard" aria-pressed="false"><span data-i18n="oni_hard">鬼むず</span><small data-i18n="oniLimits">鬼5回・落下4回で終了</small></button>
         </div>
 
         <button id="start-btn" type="button" class="primary-btn" data-i18n="start">ゲーム開始</button>
@@ -119,7 +120,7 @@
     <div id="howto-overlay" class="overlay hidden">
       <div class="modal-card">
         <h2 class="modal-title" data-i18n="help">ゲーム説明</h2>
-        <p class="modal-sub" data-i18n="goal">相手は4人。2分たったときに逃げる側なら勝ちです。</p>
+        <p class="modal-sub" data-i18n="goal">2分たったときに逃げる側なら勝ちです。</p>
 
         <div class="guide-grid">
           <div class="guide-box">
@@ -136,7 +137,7 @@
           </div>
           <div class="guide-box full modes-guide">
             <h3 class="guide-box-title" data-i18n="difficulty">難易度</h3>
-            <p class="guide-box-desc" data-i18n="modeHelp">ふつうは矢印で鬼の方角がわかります。むずかしいは矢印なし。鬼むずは自分の目線と3Dマップで遊びます。自分を捕まえた相手へのタッチ返しは禁止で、6回鬼になると即終了です。</p>
+            <p class="guide-box-desc" data-i18n="modeHelp">ふつうは矢印で鬼の方角がわかります。むずかしいは矢印なし。鬼むずは相手が5人で、3Dマップが使えます。タッチ返しは禁止。鬼になった5回目か、ジムの外の地面に落ちた4回目で即終了です。</p>
           </div>
           <div class="guide-box full points-guide">
             <h3 class="guide-box-title" data-i18n="pointsRules">スコアと称号</h3>
@@ -226,6 +227,10 @@
             <div class="stat-label" data-i18n="outsideTime">ジム外の地上</div>
             <div class="stat-val" id="res-outside">0秒 / 0回</div>
           </div>
+          <div class="stat-card" id="res-fall-card" hidden>
+            <div class="stat-label" data-i18n="falls">外の地面への落下回数</div>
+            <div class="stat-val" id="res-falls">0回</div>
+          </div>
         </div>
 
         <button id="replay-btn" type="button" class="primary-btn" data-i18n="replay">もういちど遊ぶ</button>
@@ -235,7 +240,7 @@
     </div>
   </div>
 
-  <script src="./assets/js/language.js?v=1"></script>
-  <script src="./assets/js/game.js?v=5"></script>
+  <script src="./assets/js/language.js?v=2"></script>
+  <script src="./assets/js/game.js?v=6"></script>
 </body>
 </html>
