@@ -372,13 +372,18 @@
       const howtoOverlay = document.getElementById('howto-overlay');
       const startButton = document.getElementById('start-btn');
 
+      function showFromTop(overlay) {
+        overlay.classList.remove('hidden');
+        overlay.querySelector('.modal-card').scrollTop = 0;
+      }
+
       document.getElementById('open-howto-btn').addEventListener('click', () => {
         startOverlay.classList.add('hidden');
         howtoOverlay.classList.remove('hidden');
       });
       document.getElementById('close-howto-btn').addEventListener('click', () => {
         howtoOverlay.classList.add('hidden');
-        startOverlay.classList.remove('hidden');
+        showFromTop(startOverlay);
       });
 
       let renderer;
@@ -436,7 +441,6 @@
       // ============================================================
       // 4. Build Park & 3D Jungle Gym
       // ============================================================
-      const gymMapLines = [];
       function buildEnvironment() {
         // Grass meadow
         const grassGeo = new THREE.CircleGeometry(46, 48);
@@ -503,7 +507,6 @@
           for (let iz = 0; iz <= GYM.cells; iz++) {
             const x = -GYM.halfSpan + ix * GYM.step;
             const z = -GYM.halfSpan + iz * GYM.step;
-            gymMapLines.push([x, 0, z, x, GYM.maxY, z, '#6499dd']);
             dummy.position.set(x, GYM.maxY / 2, z);
             dummy.rotation.set(0, 0, 0);
             dummy.updateMatrix();
@@ -524,11 +527,9 @@
         for (let iy = 1; iy <= GYM.levels; iy++) {
           const y = iy * GYM.step;
           tmpColor.setHex(levelColors[(iy - 1) % levelColors.length]);
-          const mapColor = '#' + tmpColor.getHexString();
 
           for (let iz = 0; iz <= GYM.cells; iz++) {
             const z = -GYM.halfSpan + iz * GYM.step;
-            gymMapLines.push([-GYM.halfSpan, y, z, GYM.halfSpan, y, z, mapColor]);
             dummy.position.set(0, y, z);
             dummy.rotation.set(0, 0, Math.PI / 2);
             dummy.updateMatrix();
@@ -539,7 +540,6 @@
 
           for (let ix = 0; ix <= GYM.cells; ix++) {
             const x = -GYM.halfSpan + ix * GYM.step;
-            gymMapLines.push([x, y, -GYM.halfSpan, x, y, GYM.halfSpan, mapColor]);
             dummy.position.set(x, y, 0);
             dummy.rotation.set(Math.PI / 2, 0, 0);
             dummy.updateMatrix();
@@ -893,7 +893,6 @@
         const bottom = Math.ceil(hudEl.getBoundingClientRect().bottom);
         if (bottom > 20 && bottom !== cachedHudBottom) {
           cachedHudBottom = bottom;
-          container.style.setProperty('--hud-bottom', `${bottom}px`);
         }
       }
       const roleBadge = document.getElementById('role-badge');
@@ -904,163 +903,8 @@
       const fallCountVal = document.getElementById('fall-count-val');
       const scoreVal = document.getElementById('score-val');
       const scorePill = document.getElementById('score-pill');
-      const heightChip = document.getElementById('height-chip');
-      const targetChip = document.getElementById('target-chip');
       const immuneChip = document.getElementById('immune-chip');
       const outsideChip = document.getElementById('outside-chip');
-      const gymMap = document.getElementById('gym-map');
-      const gymMapCanvas = document.getElementById('gym-map-canvas');
-      const gymMapCtx = gymMapCanvas.getContext('2d');
-      const mapColors = { self: '#3683ff', oni: '#ff5265', runner: '#8de7ff' };
-      const mapLabelOffsets = [[0, 0], [19, 0], [-19, 0], [0, -19], [0, 19], [19, -19], [-19, -19], [19, 19], [-19, 19]];
-      let gymMapBackground;
-
-      function projectGymMap(x, y, z) {
-        // The unequal X and Z slopes keep the front and side faces visually distinct.
-        return { x: 164 + (x * 0.92 - z * 0.72) * 11.5, y: 166 + (x * 0.50 + z * 0.78) * 9.3 - y * 15.5 };
-      }
-
-      function strokeMapLine(ctx, from, to) {
-        ctx.beginPath();
-        ctx.moveTo(from.x, from.y);
-        ctx.lineTo(to.x, to.y);
-        ctx.stroke();
-      }
-
-      function traceMapPolygon(ctx, points) {
-        ctx.beginPath();
-        ctx.moveTo(points[0].x, points[0].y);
-        for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
-        ctx.closePath();
-      }
-
-      function drawGymMapBackground() {
-        const background = document.createElement('canvas');
-        background.width = gymMapCanvas.width;
-        background.height = gymMapCanvas.height;
-        const ctx = background.getContext('2d');
-        const span = GYM.halfSpan;
-        const cornerPoints = (y) => [
-          projectGymMap(-span, y, -span), projectGymMap(span, y, -span),
-          projectGymMap(span, y, span), projectGymMap(-span, y, span)
-        ];
-        const park = Array.from({ length: 48 }, (_, i) => {
-          const angle = i * Math.PI * 2 / 48;
-          return projectGymMap(Math.cos(angle) * GYM.parkRadius, 0, Math.sin(angle) * GYM.parkRadius);
-        });
-        traceMapPolygon(ctx, park);
-        ctx.fillStyle = '#1b3a49';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#4d788a';
-        ctx.stroke();
-
-        traceMapPolygon(ctx, cornerPoints(0));
-        ctx.fillStyle = '#315466';
-        ctx.fill();
-        ctx.strokeStyle = '#92b7c6';
-        ctx.setLineDash([5, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        for (let level = 1; level <= GYM.levels; level++) {
-          traceMapPolygon(ctx, cornerPoints(level * GYM.step));
-          ctx.fillStyle = level % 2 ? 'rgba(79, 156, 187, .11)' : 'rgba(109, 182, 207, .16)';
-          ctx.fill();
-        }
-
-        ctx.lineCap = 'round';
-        for (const [x1, y1, z1, x2, y2, z2, color] of gymMapLines) {
-          const bar = y1 === y2;
-          const front = (x1 === span && x2 === span) || (z1 === span && z2 === span);
-          ctx.strokeStyle = bar ? color : '#8daec6';
-          ctx.globalAlpha = front ? 0.85 : bar ? 0.44 : 0.24;
-          ctx.lineWidth = front ? 2.15 : 1.1;
-          strokeMapLine(ctx, projectGymMap(x1, y1, z1), projectGymMap(x2, y2, z2));
-        }
-        return background;
-      }
-
-      function drawMapHeading(ctx, marker) {
-        const { kid, point, label, color } = marker;
-        const yaw = kid.yaw;
-        const facingPoint = projectGymMap(kid.pos.x + Math.sin(yaw), kid.pos.y, kid.pos.z + Math.cos(yaw));
-        const angle = Math.atan2(facingPoint.y - point.y, facingPoint.x - point.x);
-        ctx.save();
-        ctx.translate(label.x, label.y);
-        ctx.rotate(angle);
-        ctx.fillStyle = kid.isOni ? mapColors.oni : color;
-        ctx.strokeStyle = '#0a1725';
-        ctx.lineWidth = 2;
-        traceMapPolygon(ctx, [{ x: 21, y: 0 }, { x: 7, y: -7 }, { x: 7, y: 7 }]);
-        ctx.stroke();
-        ctx.fill();
-        ctx.restore();
-      }
-
-      function updateGymMap() {
-        if (gymMap.hidden || !gymMapCtx) return;
-        gymMapBackground ||= drawGymMapBackground();
-        const ctx = gymMapCtx;
-        ctx.clearRect(0, 0, gymMapCanvas.width, gymMapCanvas.height);
-        ctx.drawImage(gymMapBackground, 0, 0);
-
-        const oni = kids.find(kid => kid.isOni);
-        // Give the player and tagger the first choice of positions if markers overlap.
-        const runners = kids.filter(kid => !kid.isPlayer && !kid.isOni);
-        const ordered = oni && oni !== player ? [player, oni, ...runners] : [player, ...runners];
-        const markers = [];
-        for (const kid of ordered) {
-          const color = kid.isPlayer ? mapColors.self : kid.isOni ? mapColors.oni : mapColors.runner;
-          const point = projectGymMap(kid.pos.x, kid.pos.y, kid.pos.z);
-          let label = point;
-          for (const [dx, dy] of mapLabelOffsets) {
-            const x = Math.max(12, Math.min(gymMapCanvas.width - 12, point.x + dx));
-            const y = Math.max(12, Math.min(gymMapCanvas.height - 12, point.y + dy));
-            if (markers.every(marker => Math.hypot(marker.label.x - x, marker.label.y - y) >= 16)) {
-              label = { x, y };
-              break;
-            }
-          }
-          markers.push({ kid, point, label, color });
-        }
-
-        for (const { kid, point, label, color } of markers) {
-          const ground = projectGymMap(kid.pos.x, 0, kid.pos.z);
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.8;
-          if (kid.pos.y > 0.12) {
-            ctx.globalAlpha = 0.65;
-            ctx.setLineDash([5, 4]);
-            strokeMapLine(ctx, ground, point);
-            ctx.setLineDash([]);
-            ctx.beginPath();
-            ctx.ellipse(ground.x, ground.y, 5.5, 2.8, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          ctx.globalAlpha = 1;
-          strokeMapLine(ctx, point, label);
-        }
-
-        // Draw the two key markers last so the blue player and red tagger stay visible.
-        for (const marker of markers.reverse()) {
-          const { kid, label, color } = marker;
-          const important = kid.isPlayer || kid.isOni;
-          if (important) drawMapHeading(ctx, marker);
-          ctx.beginPath();
-          ctx.arc(label.x, label.y, important ? 9 : 6.5, 0, Math.PI * 2);
-          ctx.fillStyle = color;
-          ctx.fill();
-          ctx.strokeStyle = kid.isPlayer && kid.isOni ? mapColors.oni : important ? '#f5fcff' : '#122637';
-          ctx.lineWidth = kid.isPlayer && kid.isOni ? 3.5 : 2;
-          ctx.stroke();
-        }
-      }
-
-      function updateGymMapVisibility() {
-        gymMap.hidden = !isOniHard() || state.phase === 'title' || state.phase === 'result';
-        container.classList.toggle('oni-hard-mode', !gymMap.hidden);
-      }
 
       const speechBubblesContainer = document.getElementById('speech-bubbles');
       const speechBubbleEls = {};
@@ -2022,7 +1866,6 @@
       function goHome() {
         state.phase = 'title';
         container.classList.add('title-screen');
-        updateGymMapVisibility();
         AudioSys.stopBgm();
         clearInputs();
         touchBtn.classList.remove('visible', 'cooldown', 'pressed');
@@ -2032,7 +1875,7 @@
         resultOverlay.classList.add('hidden');
         bannerEl.classList.remove('show');
         state.bannerTimer = 0;
-        startOverlay.classList.remove('hidden');
+        showFromTop(startOverlay);
         updatePlayCount();
         resetPositions();
         setOni(kids[1], false);
@@ -2102,7 +1945,6 @@
         AudioSys.startBgm(state.difficulty);
         state.phase = 'playing';
         container.classList.remove('title-screen');
-        updateGymMapVisibility();
         state.wasCrawling = false;
         state.timeLeft = 120;
         state.elapsedTime = 0;
@@ -2146,7 +1988,6 @@
       function finishGame(reason = 'timeout') {
         if (state.phase !== 'playing') return;
         state.phase = 'result';
-        updateGymMapVisibility();
         clearInputs();
         updateEdgeArrows();
         updateSpeechBubbles(0);
@@ -2208,7 +2049,7 @@
         document.getElementById('result-share').href = shareOnX(shareText);
         document.getElementById('result-ranking-link').href = rankingHref(state.difficulty);
 
-        resultOverlay.classList.remove('hidden');
+        showFromTop(resultOverlay);
         state.rankingResult = { run: state.rankingRun, mode: state.difficulty, score: finalScore };
         showResultRanking(state.rankingResult);
       }
@@ -2275,31 +2116,7 @@
         }
 
         outsideChip.style.display = state.wasOutsideGround ? 'inline-flex' : 'none';
-
-        if (isOniHard()) {
-          updateGymMap();
-          refreshHudMetrics();
-          return;
-        }
-
-        const levelNum = Math.min(GYM.levels + 1, Math.floor(player.pos.y / GYM.step) + 1);
-        const place = player.pos.y < 0.25 ? t('ground') : t('level', { n: levelNum });
-        heightChip.textContent = player.isCrawling ? `🐾 ${t('crawl', { place })}` : `🪜 ${t('height', { place })}`;
-
-        if (player.isOni) {
-          let minD = Infinity;
-          kids.forEach(k => {
-            if (k.isPlayer) return;
-            if (k.immuneTimer > 0) return;
-            minD = Math.min(minD, player.pos.distanceTo(k.pos));
-          });
-          const m = Number.isFinite(minD) ? minD.toFixed(1) : '–';
-          targetChip.textContent = `🎯 ${t('closest', { m })}`;
-        } else {
-          const oniKid = kids.find(k => k.isOni);
-          const d = oniKid ? player.pos.distanceTo(oniKid.pos) : 0;
-          targetChip.textContent = `👹 ${t('oniDistance', { name: oniKid ? displayName(oniKid) : '', m: d.toFixed(1) })}`;
-        }
+        if (isOniHard()) refreshHudMetrics();
       }
 
       const playerNameInput = document.getElementById('player-name');
@@ -2393,7 +2210,7 @@
         if (state.settingsReturnTo === 'pause') {
           pauseOverlay.classList.remove('hidden');
         } else {
-          startOverlay.classList.remove('hidden');
+          showFromTop(startOverlay);
         }
       });
 
@@ -2505,10 +2322,10 @@
           // Clamp to screen edge rectangle
           const tx = Math.abs(dx) > 0.001 ? halfW / Math.abs(dx) : Infinity;
           const ty = Math.abs(dy) > 0.001 ? halfH / Math.abs(dy) : Infinity;
-          const t = Math.min(tx, ty);
+          const edgeScale = Math.min(tx, ty);
 
-          let sx = centerX + dx * t;
-          let sy = centerY + dy * t;
+          let sx = centerX + dx * edgeScale;
+          let sy = centerY + dy * edgeScale;
           // 複数の矢印が重ならないようにずらす
           for (let p = 0; p < placedArrows.length; p++) {
             const prev = placedArrows[p];
@@ -2524,20 +2341,19 @@
           sy = Math.max(padTop, Math.min(h - padBottom, sy));
           placedArrows.push({ x: sx, y: sy });
           const angleDeg = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
-          const distCm = Math.round(player.pos.distanceTo(k.pos) * 100);
 
           let color = k.baseHexColor;
           const name = displayName(k);
-          let label = `${name} ${distCm}cm`;
+          let label = name;
           if (cfg.noTagBack && player.isOni && player.noTagBackTarget === k) {
             color = '#64748b';
-            label = `🚫${name} (${t('blockedMark')}) ${distCm}cm`;
+            label = `🚫${name} (${t('blockedMark')})`;
           } else if (k.immuneTimer > 0) {
             color = '#9ca3af';
-            label = `${name} (${t('immuneMark')}) ${distCm}cm`;
+            label = `${name} (${t('immuneMark')})`;
           } else if (k.isOni) {
             color = '#ef4444';
-            label = `👹${name} ${distCm}cm`;
+            label = `👹${name}`;
           }
 
           if (item.root.style.display !== 'flex') item.root.style.display = 'flex';

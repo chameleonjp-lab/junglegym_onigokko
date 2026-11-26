@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ジャングルジム鬼ごっこ 3D</title>
   <link rel="canonical" href="https://chameleonjp-lab.github.io/junglegym_onigokko/" />
-  <meta name="chameleonjp-release" content="junglegym_onigokko-20261126-01" />
+  <meta name="chameleonjp-release" content="junglegym_onigokko-20261126-02" />
   <meta name="description" content="カラフルなジャングルジムを登り降りしながら、鬼から逃げてスコアを競おう。" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="ジャングルジム鬼ごっこ" />
@@ -20,7 +20,7 @@
   <meta name="twitter:description" content="カラフルなジャングルジムを登り降りしながら、鬼から逃げてスコアを競おう。" />
   <meta name="twitter:image" content="https://chameleonjp-lab.github.io/junglegym_onigokko/assets/junglegym-social-v1.jpg" />
   <meta name="twitter:image:alt" content="カラフルなジャングルジムで赤い鬼から青い帽子の子が逃げる" />
-  <link rel="stylesheet" href="./assets/css/game.css?v=7" />
+  <link rel="stylesheet" href="./assets/css/game.css?v=8" />
 </head>
 <body>
   <div id="game-container" class="title-screen">
@@ -40,22 +40,11 @@
           <div class="hud-pill" id="fall-count-pill" aria-label="外の地面への落下回数" data-i18n-aria="falls" hidden>⬇️ <span id="fall-count-val">0/4</span></div>
           <div class="hud-pill" id="score-pill">⭐ <span id="score-val">1</span></div>
         </div>
-        <!-- Sub HUD -->
+        <!-- Temporary warnings -->
         <div id="sub-hud">
-          <div class="mini-chip" id="height-chip">🪜 高さ: 1段目 (地上)</div>
-          <div class="mini-chip" id="target-chip">👹 鬼までの距離: --m</div>
           <div class="mini-chip" id="immune-chip" style="display:none; background:rgba(100,116,139,0.88);">🛡️ 無敵(グレー): 5.0秒</div>
           <div class="mini-chip" id="outside-chip" data-i18n="outsideWarning" style="display:none; background:rgba(220,38,38,0.88);">⚠️ ジムの外で減点中</div>
         </div>
-        <section id="gym-map" aria-labelledby="gym-map-title" hidden>
-          <h2 id="gym-map-title" class="visually-hidden" data-i18n="map">3Dマップ</h2>
-          <canvas id="gym-map-canvas" width="328" height="252" aria-hidden="true"></canvas>
-          <ul class="gym-map-legend" aria-labelledby="gym-map-title">
-            <li class="map-self" data-i18n="self">自分</li>
-            <li class="map-oni" data-i18n="oni">鬼</li>
-            <li class="map-runner" data-i18n="others">ほかの子</li>
-          </ul>
-        </section>
       </div>
       <div class="hud-group" id="hud-actions">
         <button id="fullscreen-btn" class="hud-btn" title="全画面表示" aria-label="全画面表示" data-i18n-aria="fullscreen">⛶</button>
@@ -107,9 +96,12 @@
     <!-- Start Modal (Home) -->
     <div id="start-overlay" class="overlay">
       <div class="modal-card home-card">
-        <div class="home-language">
-          <label for="language-select" lang="en">language</label>
-          <select id="language-select"></select>
+        <div class="modal-heading">
+          <div class="home-language">
+            <label for="language-select" lang="en">language</label>
+            <select id="language-select"></select>
+          </div>
+          <a id="home-share" class="share-button" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
         </div>
         <h1 class="modal-title" data-i18n="title">ジャングルジム鬼ごっこ</h1>
         <div class="home-name">
@@ -127,7 +119,6 @@
         <p class="ranking-plays"><span data-i18n="plays">プレイ回数</span> <strong id="home-play-count">–</strong></p>
         <button id="open-howto-btn" type="button" class="secondary-btn" data-i18n="help">ゲーム説明</button>
         <button id="open-settings-from-start-btn" type="button" class="secondary-btn" data-i18n="settings">設定</button>
-        <a id="home-share" class="secondary-btn action-link" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
         <a id="ranking-link" class="secondary-btn action-link" data-i18n="ranking" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=junglegym_onigokko">ランキング</a>
       </div>
     </div>
@@ -153,7 +144,7 @@
           </div>
           <div class="guide-box full modes-guide">
             <h3 class="guide-box-title" data-i18n="difficulty">難易度</h3>
-            <p class="guide-box-desc" data-i18n="modeHelp">ふつうは矢印で鬼の方角がわかります。むずかしいは矢印なし。鬼むずは相手が5人で、3Dマップが使えます。タッチ返しは禁止。鬼になった5回目か、ジムの外の地面に落ちた4回目で即終了です。</p>
+            <p class="guide-box-desc" data-i18n="modeHelp">ふつうは矢印で鬼の方角がわかります。むずかしいは矢印なし。鬼むずは相手が5人です。自分を捕まえた相手へのタッチ返しは禁止。鬼になった5回目か、ジムの外の地面に落ちた4回目で即終了です。</p>
           </div>
           <div class="guide-box full points-guide">
             <h3 class="guide-box-title" data-i18n="pointsRules">スコアと称号</h3>
@@ -209,7 +200,10 @@
     <div id="result-overlay" class="overlay hidden">
       <div class="modal-card">
         <div id="result-badge" class="result-badge win">🎉 逃げ切り勝利！</div>
-        <h2 class="modal-title" data-i18n="result">結果</h2>
+        <div class="modal-heading">
+          <h2 class="modal-title" data-i18n="result">結果</h2>
+          <a id="result-share" class="share-button" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
+        </div>
         <p id="result-player-name" class="modal-sub" dir="auto" hidden></p>
 
         <div class="rank-title-box">
@@ -250,7 +244,6 @@
         </div>
 
         <button id="replay-btn" type="button" class="primary-btn" data-i18n="replay">もういちど遊ぶ</button>
-        <a id="result-share" class="secondary-btn action-link" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
         <section class="result-ranking" aria-labelledby="result-ranking-title">
           <h3 id="result-ranking-title" data-i18n="ranking">ランキング</h3>
           <p id="result-ranking-status" role="status"></p>
@@ -264,8 +257,8 @@
   </div>
 
   <script src="./assets/vendor/three-r128.min.js"></script>
-  <script src="./assets/js/language.js?v=4"></script>
+  <script src="./assets/js/language.js?v=5"></script>
   <script src="./assets/js/ranking.js?v=1"></script>
-  <script src="./assets/js/game.js?v=9"></script>
+  <script src="./assets/js/game.js?v=10"></script>
 </body>
 </html>
