@@ -1,0 +1,93 @@
+{
+  "schema_version": "chameleonjp-ranking-manifest-v1",
+  "game_id": "junglegym_onigokko",
+  "title": "ジャングルジム鬼ごっこ",
+  "description": "カラフルなジャングルジムを登り降りしながら、鬼から逃げてスコアを競おう。",
+  "share_text": "ジャングルジム鬼ごっこで遊ぼう！\n#ジャングルジム鬼ごっこ\nhttps://chameleonjp-lab.github.io/junglegym_onigokko/",
+  "canonical_url": "https://chameleonjp-lab.github.io/junglegym_onigokko/",
+  "release_date": "2026-11-26",
+  "client_version": "junglegym_onigokko-20261126-01",
+  "submission_mode": "verified",
+  "lab": {
+    "representative_slug": "junglegym_onigokko"
+  },
+  "player_name": {
+    "required_before_start": false,
+    "required_for_ranking": true,
+    "min_length": 1,
+    "max_length": 24,
+    "storage_key": "jungle_gym_tag_player_name"
+  },
+  "play_count": {
+    "count_at": "start",
+    "rpc": "junglegym_start_v1",
+    "idempotency": true
+  },
+  "submission": {
+    "rpc": "junglegym_finish_v1",
+    "automatic": true,
+    "idempotency": true,
+    "timeout_ms": 8000
+  },
+  "ranking_entries": [
+    {
+      "mode_id": "normal",
+      "game_slug": "junglegym_onigokko",
+      "title": "ジャングルジム鬼ごっこ",
+      "display_order": 65,
+      "top_ranking_type": "best",
+      "score_order": "desc",
+      "score_unit": "pt",
+      "score_scale": 1,
+      "score_decimals": 0,
+      "score_label": "スコア",
+      "first_score_label": "初回スコア",
+      "best_score_label": "自己ベスト",
+      "score_min": 1,
+      "score_max": 1000,
+      "ranked_results": [
+        "timeout"
+      ]
+    },
+    {
+      "mode_id": "hard",
+      "game_slug": "junglegym_onigokko",
+      "title": "ジャングルジム鬼ごっこ",
+      "display_order": 65,
+      "top_ranking_type": "best",
+      "score_order": "desc",
+      "score_unit": "pt",
+      "score_scale": 1,
+      "score_decimals": 0,
+      "score_label": "スコア",
+      "first_score_label": "初回スコア",
+      "best_score_label": "自己ベスト",
+      "score_min": 1,
+      "score_max": 1000,
+      "ranked_results": [
+        "timeout"
+      ]
+    },
+    {
+      "mode_id": "oni_hard",
+      "game_slug": "junglegym_onigokko",
+      "title": "ジャングルジム鬼ごっこ",
+      "display_order": 65,
+      "top_ranking_type": "best",
+      "score_order": "desc",
+      "score_unit": "pt",
+      "score_scale": 1,
+      "score_decimals": 0,
+      "score_label": "スコア",
+      "first_score_label": "初回スコア",
+      "best_score_label": "自己ベスト",
+      "score_min": 1,
+      "score_max": 1000,
+      "ranked_results": [
+        "timeout",
+        "caught_max",
+        "fall_max"
+      ]
+    }
+  ]
+}

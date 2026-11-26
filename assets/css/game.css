@@ -959,3 +959,39 @@
       accent-color: #2563eb;
       cursor: pointer;
     }
+
+    .ranking-plays {
+      margin: 10px 0 0;
+      color: #334155;
+      font-size: 13px;
+    }
+
+    .result-ranking h3 {
+      margin: 14px 0 5px;
+      font-size: 15px;
+    }
+
+    #result-ranking-status {
+      margin: 6px 0;
+      font-size: 13px;
+    }
+
+    #result-ranking-list {
+      max-height: 240px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+      padding: 0;
+      margin: 8px 0 0;
+      list-style: none;
+    }
+
+    #result-ranking-list li {
+      display: grid;
+      grid-template-columns: 3ch minmax(0, 1fr) auto;
+      gap: 8px;
+      padding: 7px 6px;
+      border-top: 1px solid #e2e8f0;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
