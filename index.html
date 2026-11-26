@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ジャングルジム鬼ごっこ 3D</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <link rel="canonical" href="https://chameleonjp-lab.github.io/junglegym_onigokko/" />
-  <link rel="stylesheet" href="./assets/css/game.css?v=5" />
+  <link rel="stylesheet" href="./assets/css/game.css?v=6" />
 </head>
 <body>
   <div id="game-container" class="title-screen">
@@ -108,11 +107,12 @@
           <button type="button" class="diff-btn" data-diff="oni_hard" aria-pressed="false"><span data-i18n="oni_hard">鬼むず</span><small data-i18n="oniLimits">鬼5回・落下4回で終了</small></button>
         </div>
 
-        <button id="start-btn" type="button" class="primary-btn" data-i18n="start">ゲーム開始</button>
+        <button id="start-btn" type="button" class="primary-btn" data-i18n="start" disabled>ゲーム開始</button>
+        <p id="game-load-status" class="modal-sub" role="status"></p>
         <button id="open-howto-btn" type="button" class="secondary-btn" data-i18n="help">ゲーム説明</button>
         <button id="open-settings-from-start-btn" type="button" class="secondary-btn" data-i18n="settings">設定</button>
         <a id="home-share" class="secondary-btn action-link" target="_blank" rel="noopener noreferrer" data-i18n="share">Xでシェア</a>
-        <a id="ranking-link" class="secondary-btn action-link" data-i18n="ranking" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=junglegym_onigokko">ランキング</a>
+        <a id="ranking-link" class="secondary-btn action-link" data-i18n="rankingPending" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=junglegym_onigokko">ランキング（準備中）</a>
       </div>
     </div>
 
@@ -240,7 +240,8 @@
     </div>
   </div>
 
-  <script src="./assets/js/language.js?v=2"></script>
-  <script src="./assets/js/game.js?v=6"></script>
+  <script src="./assets/vendor/three-r128.min.js"></script>
+  <script src="./assets/js/language.js?v=3"></script>
+  <script src="./assets/js/game.js?v=7"></script>
 </body>
 </html>
