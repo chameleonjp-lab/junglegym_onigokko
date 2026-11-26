@@ -1051,8 +1051,6 @@
       }
 
       function findOniHardTagTarget(blockedOnly = false) {
-        const forwardX = Math.sin(player.reachYaw);
-        const forwardZ = Math.cos(player.reachYaw);
         const shoulderY = player.pos.y + tagCenterHeight(player);
         let nearest = null;
         let minDistance = ONI_HARD_TAG_RANGE;
@@ -1062,13 +1060,7 @@
           const dx = other.pos.x - player.pos.x;
           const dy = other.pos.y + tagCenterHeight(other) - shoulderY;
           const dz = other.pos.z - player.pos.z;
-          const forward = dx * forwardX + dz * forwardZ;
-          const sideways = dx * -forwardZ + dz * forwardX;
-          const horizontalDistance = Math.hypot(dx, dz);
-          const closeEnoughToAssist = horizontalDistance <= 1.35 && forward >= horizontalDistance * 0.34;
-          // Keep the same forward arc in portrait and landscape, with extra help at arm's length.
-          if (forward < 0 || (!closeEnoughToAssist && Math.abs(sideways) > forward + 0.22)) continue;
-          if (Math.abs(dy) > Math.min(0.75, forward * 0.53 + 0.28)) continue;
+          // Reach toward nearby targets even when the player's last movement faced another way.
           const distance = Math.hypot(dx, dy, dz);
           if (distance > minDistance) continue;
           nearest = { kid: other, dx, dy, dz, distance };
@@ -1165,7 +1157,7 @@
             oniKid.reachDir.set(Math.sin(oniKid.reachYaw), 0, Math.cos(oniKid.reachYaw));
           }
           const progress = reachProgress(oniKid);
-          if (!target || state.tagLockTimer > 0 || progress < 0.32 || target.distance > oniHardReachDistance(progress)) return false;
+          if (!target || state.tagLockTimer > 0 || target.distance > oniHardReachDistance(progress)) return false;
           applyTag(oniKid, target.kid);
           return true;
         }
@@ -1390,6 +1382,9 @@
         }
 
         // Reach update
+        // A press during the role-swap lock keeps its full reach once tagging resumes.
+        if (player.isOni && isOniHard() && player.reachTimer > 0 && state.tagLockTimer > 0) return;
+
         if (player.reachCooldown > 0) {
           player.reachCooldown = Math.max(0, player.reachCooldown - dt);
         }
