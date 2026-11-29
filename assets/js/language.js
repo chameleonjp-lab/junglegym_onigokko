@@ -214,7 +214,24 @@
   let saved;
   try { saved = localStorage.getItem(storageKey); } catch (error) {}
   const requested = new URLSearchParams(location.search).get('lang');
-  let current = supports(requested) ? requested : supports(saved) ? saved : 'ja';
+  function browserLanguage() {
+    const candidates = [...(navigator.languages || []), navigator.language];
+    for (const candidate of candidates) {
+      if (typeof candidate !== 'string' || !candidate) continue;
+      let locale;
+      try { locale = new Intl.Locale(candidate); } catch (error) { continue; }
+      if (supports(locale.baseName)) return locale.baseName;
+      if (locale.language === 'zh') {
+        if (locale.script === 'Hant') return 'zh-Hant';
+        if (locale.script === 'Hans') return 'zh-Hans';
+        return ['TW', 'HK', 'MO'].includes(locale.region) ? 'zh-Hant' : 'zh-Hans';
+      }
+      if (locale.language === 'pt') return 'pt-BR';
+      if (supports(locale.language)) return locale.language;
+    }
+    return 'ja';
+  }
+  let current = supports(requested) ? requested : supports(saved) ? saved : browserLanguage();
 
   function t(key, values = {}) {
     const message = MESSAGES[current][key] ?? MESSAGES.ja[key] ?? key;
