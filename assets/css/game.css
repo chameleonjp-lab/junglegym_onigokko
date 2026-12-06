@@ -939,3 +939,13 @@
       text-align: left;
       overflow-wrap: anywhere;
     }
+
+    #result-share-status {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: #334155;
+      line-height: 1.4;
+    }
+
+    #result-share-status:empty { display: none; }
+    #result-x-post:disabled { opacity: .56; cursor: wait; }

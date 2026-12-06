@@ -10,22 +10,252 @@
       const MAX_MOVEMENT_STEP = 0.05;
       let roundFrameTime = 0;
 
-      function openXPost(message) {
+      function openXPost(message, locale = 'ja') {
         const intent = new URL('https://x.com/intent/tweet');
         intent.searchParams.set('text', message);
         intent.searchParams.set('url', GAME_URL);
-        intent.searchParams.set('hashtags', 'ジャングルジム鬼ごっこ');
+        if (locale === 'ja') intent.searchParams.set('hashtags', 'ジャングルジム鬼ごっこ');
         window.open(intent.href, '_blank', 'noopener,noreferrer');
       }
 
       const languageSelect = document.getElementById('language-select');
       const rankingLink = document.getElementById('ranking-link');
       const homePlayCount = document.getElementById('home-play-count');
-      let resultShareText = '';
+      let resultShare = null;
+      const resultShareButton = document.getElementById('result-x-post');
+      const resultShareStatus = document.getElementById('result-share-status');
+      const shareMessages = {
+        ja: ['画像を保存しました。Xの投稿画面で添付してください。','画像生成に失敗しました。もう一度お試しください。'],
+        en: ['Image saved. Attach it in the X composer.','Could not create the image. Try again.'],
+        es: ['Imagen guardada. Adjunta la imagen en X.','No se pudo crear la imagen. Inténtalo de nuevo.'],
+        'pt-BR': ['Imagem salva. Anexe-a no X.','Não foi possível criar a imagem. Tente novamente.'],
+        'zh-Hans': ['图片已保存，请在 X 发帖时添加。','无法生成图片，请重试。'],
+        fr: ['Image enregistrée. Joignez-la à votre publication X.','Création de l’image impossible. Réessayez.'],
+        de: ['Bild gespeichert. Hänge es in X an.','Bild konnte nicht erstellt werden. Versuche es erneut.'],
+        ko: ['이미지를 저장했습니다. X 게시물에 첨부하세요.','이미지를 만들지 못했습니다. 다시 시도하세요.'],
+        ru: ['Изображение сохранено. Прикрепите его в X.','Не удалось создать изображение. Повторите попытку.'],
+        it: ['Immagine salvata. Allegala nel post su X.','Impossibile creare l’immagine. Riprova.'],
+        'zh-Hant': ['圖片已儲存，請在 X 發文時附上。','無法產生圖片，請再試一次。'],
+        id: ['Gambar disimpan. Lampirkan di X.','Gagal membuat gambar. Coba lagi.'],
+        tr: ['Görsel kaydedildi. X gönderine ekle.','Görsel oluşturulamadı. Tekrar dene.'],
+        vi: ['Đã lưu ảnh. Hãy đính kèm ảnh trong X.','Không thể tạo ảnh. Hãy thử lại.'],
+        th: ['บันทึกภาพแล้ว แนบภาพในโพสต์บน X','สร้างภาพไม่ได้ โปรดลองอีกครั้ง']
+      };
+      const shareRetry = {
+        ja: '共有できませんでした。もう一度押すと画像を保存してXを開きます。',
+        en: 'Sharing failed. Tap again to save the image and open X.',
+        es: 'No se pudo compartir. Pulsa otra vez para guardar la imagen y abrir X.',
+        'pt-BR': 'Não foi possível compartilhar. Toque novamente para salvar e abrir o X.',
+        'zh-Hans': '无法分享。再点一次可保存图片并打开 X。',
+        fr: 'Échec du partage. Touchez de nouveau pour enregistrer l’image et ouvrir X.',
+        de: 'Teilen fehlgeschlagen. Erneut tippen, um das Bild zu speichern und X zu öffnen.',
+        ko: '공유하지 못했습니다. 다시 누르면 이미지를 저장하고 X를 엽니다.',
+        ru: 'Не удалось поделиться. Нажмите ещё раз, чтобы сохранить изображение и открыть X.',
+        it: 'Condivisione non riuscita. Tocca di nuovo per salvare l’immagine e aprire X.',
+        'zh-Hant': '無法分享。再按一次即可儲存圖片並開啟 X。',
+        id: 'Gagal membagikan. Ketuk lagi untuk menyimpan gambar dan membuka X.',
+        tr: 'Paylaşılamadı. Görseli kaydedip X’i açmak için tekrar dokun.',
+        vi: 'Không thể chia sẻ. Nhấn lại để lưu ảnh và mở X.',
+        th: 'แชร์ไม่สำเร็จ แตะอีกครั้งเพื่อบันทึกภาพและเปิด X'
+      };
+
+      function resetResultShare() {
+        resultShare = null;
+        resultShareStatus.textContent = '';
+        resultShareButton.disabled = false;
+        resultShareButton.removeAttribute('aria-busy');
+      }
+
+      function captureResultShare() {
+        const read = id => document.getElementById(id).textContent.trim();
+        const stat = id => {
+          const value = document.getElementById(id);
+          return [value.previousElementSibling.textContent.trim(), value.textContent.trim()];
+        };
+        const badge = document.getElementById('result-badge');
+        return {
+          locale: language.current,
+          title: t('title'),
+          mode: t(state.difficulty),
+          badge: badge.textContent,
+          won: badge.classList.contains('win'),
+          rankLabel: t('rankTitle'),
+          rank: read('res-rank-title'),
+          stats: ['res-score','res-best','res-escape-time','res-oni-time','res-tags','res-outside'].map(stat),
+          legacy: document.getElementById('res-legacy-best').hidden ? '' : read('res-legacy-best')
+        };
+      }
+
+      async function makeResultImage(view) {
+        if (document.fonts?.ready) await document.fonts.ready;
+        const canvas = document.createElement('canvas');
+        canvas.width = 840;
+        canvas.height = 940;
+        canvas.lang = view.locale;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('2D canvas unavailable');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const box = (x, y, w, h, radius, fill, stroke) => {
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, radius);
+          ctx.fillStyle = fill;
+          ctx.fill();
+          if (stroke) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+          }
+        };
+        const label = (value, x, y, size, width, color, weight = 800) => {
+          const font = n => `${weight} ${n}px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif`;
+          ctx.font = font(size);
+          while (size > 13 && ctx.measureText(value).width > width) ctx.font = font(--size);
+          ctx.fillStyle = color;
+          ctx.fillText(value, x, y, width);
+        };
+        // Stylize the real blue/white gym bars, sky and grass from the scene palette.
+        // No other player's name or live gameplay frame is copied into the share image.
+        const bg = ctx.createLinearGradient(0, 0, 840, 940);
+        bg.addColorStop(0, '#8fd3fe');
+        bg.addColorStop(1, '#7bc96f');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 840, 940);
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+        ctx.fillRect(0, 0, 840, 940);
+        ctx.strokeStyle = '#8ebbf5';
+        ctx.lineWidth = 5;
+        ctx.globalAlpha = 0.55;
+        for (let k = -800; k < 1500; k += 74) {
+          ctx.beginPath();
+          ctx.moveTo(k, 0); ctx.lineTo(k+700, 940);
+          ctx.moveTo(0,k); ctx.lineTo(840,k-560);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.save();
+        ctx.shadowColor = '#02061788';
+        ctx.shadowBlur = 32;
+        ctx.shadowOffsetY = 9;
+        box(38, 38, 764, 864, 38, '#ffffff');
+        ctx.restore();
+        box(38, 38, 764, 864, 38, '#ffffff');
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(38, 38, 764, 864, 38);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        ctx.restore();
+
+        box(89, 76, 662, 53, 26, view.won ? '#dcfce7' : '#fee2e2');
+        label(view.badge, 420, 104, 29, 615, view.won ? '#15803d' : '#b91c1c');
+        label(view.title, 420, 185, 48, 672, '#0f172a', 900);
+        label(view.mode, 420, 234, 26, 650, '#475569');
+
+        const gold = ctx.createLinearGradient(74, 269, 766, 383);
+        gold.addColorStop(0, '#fef9c3');
+        gold.addColorStop(1, '#fde047');
+        box(75, 270, 690, 118, 24, gold, '#eab308');
+        label(view.rankLabel, 420, 298, 23, 650, '#854d0e');
+        label(view.rank, 420, 348, 44, 650, '#713f12', 900);
+
+        // The real result presents the current and best scores in paired tiles,
+        // followed by the two time tiles and then tags/outside data.
+        view.stats.forEach(([key, value], i) => {
+          const x = i % 2 ? 430 : 75;
+          const y = i < 2 ? 411 : i < 4 ? 566 : 697;
+          const height = i < 2 ? 142 : 117;
+          box(x, y, 335, height, 22, '#f8fafc', '#e2e8f0');
+          ctx.font = '700 19px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+          let wrap = null;
+          if (ctx.measureText(key).width > 297) {
+            const all = Array.from(key);
+            const middle = Math.floor(all.length / 2);
+            const breaks = all.map((ch,j) => ch === ' ' ? j : -1).filter(j => j > 0)
+              .sort((a,b) => Math.abs(a-middle)-Math.abs(b-middle));
+            const candidates = [...breaks, middle];
+            for (const at of candidates) {
+              const parts = [all.slice(0,at).join('').trim(), all.slice(at).join('').trim()];
+              if (parts.every(part => ctx.measureText(part).width <= 297)) { wrap = parts; break; }
+            }
+            if (!wrap) wrap = [all.slice(0,middle).join('').trim(), all.slice(middle).join('').trim()];
+          }
+          if (wrap) {
+            label(wrap[0], x + 167.5, y + 22, 19, 297, '#64748b', 700);
+            label(wrap[1], x + 167.5, y + 43, 19, 297, '#64748b', 700);
+          } else {
+            label(key, x + 167.5, y + (i < 2 ? 31 : 27), i < 2 ? 25 : 23, 297, '#64748b', 700);
+          }
+          label(value, x + 167.5, y + (i < 2 ? 91 : wrap ? 81 : 74), i === 0 ? 69 : i === 1 ? 53 : 38, 297, '#0f172a', 900);
+        });
+        if (view.legacy) {
+          label(view.legacy, 420, 849, 23, 668, '#64748b', 700);
+        }
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('PNG encoding failed');
+        return new File([blob], 'junglegym-onigokko-result.png', { type: 'image/png' });
+      }
+
+      function prepareResultShare(view = captureResultShare()) {
+        const entry = {
+          view,
+          text: [`${view.title} · ${view.mode}`, view.badge, view.rank, view.stats[0].join(' ')].join('\n')
+        };
+        resultShare = entry;
+        resultShareStatus.textContent = '';
+        resultShareButton.disabled = true;
+        resultShareButton.setAttribute('aria-busy', 'true');
+        entry.pending = makeResultImage(view).then(file => {
+          if (resultShare === entry) entry.file = file;
+        }, () => {
+          if (resultShare === entry) resultShareStatus.textContent = (shareMessages[view.locale] || shareMessages.en)[1];
+        }).finally(() => {
+          if (resultShare === entry) {
+            resultShareButton.disabled = false;
+            resultShareButton.removeAttribute('aria-busy');
+          }
+        });
+      }
+
+      function downloadResultAndOpenX(entry) {
+        if (resultShare !== entry || state.phase !== 'result') return;
+        const objectUrl = URL.createObjectURL(entry.file);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = entry.file.name;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+        resultShareStatus.textContent = (shareMessages[entry.view.locale] || shareMessages.en)[0];
+        openXPost(entry.text, entry.view.locale);
+      }
 
       document.getElementById('home-x-post').addEventListener('click', () => openXPost(t('sharePrompt')));
-      document.getElementById('result-x-post').addEventListener('click', () => {
-        if (state.phase === 'result') openXPost(resultShareText);
+      resultShareButton.addEventListener('click', async () => {
+        if (state.phase !== 'result' || !resultShare) return;
+        const entry = resultShare;
+        if (!entry.file) {
+          prepareResultShare(entry.view);
+          return;
+        }
+        const payload = { files: [entry.file], text: entry.text, url: GAME_URL };
+        try {
+          if (!entry.nativeFailed && navigator.share && navigator.canShare?.(payload)) {
+            await navigator.share(payload);
+            return;
+          }
+        } catch (error) {
+          if (error?.name !== 'AbortError' && resultShare === entry) {
+            // Share activation may be consumed. Retry fallback in a fresh tap.
+            entry.nativeFailed = true;
+            resultShareStatus.textContent = shareRetry[entry.view.locale] || shareRetry.en;
+          }
+          return;
+        }
+        downloadResultAndOpenX(entry);
       });
 
       function rankingHref(mode = 'normal') {
@@ -1859,6 +2089,7 @@
       });
 
       function goHome() {
+        resetResultShare();
         state.phase = 'title';
         container.classList.add('title-screen');
         AudioSys.stopBgm();
@@ -1934,6 +2165,7 @@
       }
 
       function startGame() {
+        resetResultShare();
         if (state.phase === 'playing') return;
         AudioSys.ensure();
         AudioSys.playStart();
@@ -2033,16 +2265,10 @@
         const resultName = document.getElementById('result-player-name');
         resultName.textContent = state.playerName;
         resultName.hidden = !state.playerName;
-        resultShareText = [
-          `${t('title')} · ${t(state.difficulty)}`,
-          `${t('score')} ${finalScore}pt`,
-          `${t('escapeTime')} ${t('time', { n: Math.round(state.escapeTime) })}`,
-          `${t('oniTime')} ${t('time', { n: Math.round(state.oniTime) })}`,
-          `${t('shortFalls')} ${t('times', { n: state.outsideFalls })}`
-        ].join('\n');
         document.getElementById('result-ranking-link').href = rankingHref(state.difficulty);
 
         showFromTop(resultOverlay);
+        prepareResultShare();
         state.rankingResult = { run: state.rankingRun, mode: state.difficulty, score: finalScore };
         showResultRanking(state.rankingResult);
       }
