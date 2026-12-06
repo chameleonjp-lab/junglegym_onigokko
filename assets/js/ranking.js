@@ -5,6 +5,16 @@
   const publicKey = 'sb_publishable_drzcy0v97knU6FgjqSgBHw_0A9XPdFM';
   const playerKeyName = 'jungle_gym_tag_ranking_player_v1';
   const outboxPrefix = 'jungle_gym_tag_ranking_pending_v1:';
+  const batchEnabled = false; // Enable new ingress only after verified server staging.
+  const batchPrefix = 'jungle_gym_tag_batch_v2:';
+  const batchUsed = batchPrefix+'used';
+  const modes = ['normal','hard','oni_hard'];
+  const retryDue = new Map();
+  const batches = new Map();
+  const memory = new Map();
+  const uuid = () => crypto.randomUUID();
+  let pumping;
+  const report = () => window.dispatchEvent(new Event('junglegym-start-batch-warning'));
   const pending = new Map();
   const sending = new Map();
   let playerKey;
@@ -18,11 +28,12 @@
     }
   } catch (error) {}
 
-  async function request(name, args = {}) {
+  async function request(name, args = {}, keepalive = false) {
     const response = await fetch(endpoint + name, {
       method: 'POST',
       headers: { apikey: publicKey, 'Content-Type': 'application/json' },
       credentials: 'omit',
+      keepalive,
       redirect: 'error',
       body: JSON.stringify(args),
       signal: AbortSignal.timeout(8000)
@@ -76,6 +87,86 @@
   window.addEventListener('online', retryPending);
   window.addEventListener('pageshow', retryPending);
 
+  function getBatch(mode) {
+    const api=window.JungleStartReceiptOutbox;
+    if (!modes.includes(mode)||!api||!globalThis.indexedDB||!globalThis.IDBKeyRange) return null;
+    if (!batches.has(mode)) {
+      batches.set(mode,api.createReceiptBatchClient({
+        outbox:api.createReceiptOutbox({indexedDB,keyRange:IDBKeyRange,uuid,
+          dbName:batchPrefix+mode}),uuid,
+        transport:args=>request('junglegym_start_batch_v1',{...args,p_mode:mode},true),
+        online:()=>navigator.onLine!==false,onError:report
+      }));
+    }
+    return batches.get(mode);
+  }
+  function journal(key,entry) {
+    memory.set(key,entry);
+    try { localStorage.setItem(batchUsed,'1');localStorage.setItem(key,JSON.stringify(entry)); }
+    catch { report(); } // still attempt IndexedDB; never resend the same UUID through legacy.
+  }
+  function removeJournal(key) {
+    memory.delete(key);
+    try {localStorage.removeItem(key);} catch { report(); }
+  }
+  function journalEntries() {
+    const all=new Map(memory);
+    try {
+      for(let i=0;i<localStorage.length;i++) {
+        const key=localStorage.key(i);
+        if(key?.startsWith(batchPrefix)&&key!==batchUsed&&!all.has(key)) {
+          try {const row=JSON.parse(localStorage.getItem(key)); if(row)all.set(key,row);} catch {report();}
+        }
+      }
+    } catch {report();}
+    return [...all];
+  }
+  async function persistStarts() {
+    for(const [key,entry] of journalEntries()) {
+      if(!key.endsWith(':start'))continue;
+      try {
+        const b=getBatch(entry.run.p_mode);
+        if(b) {await b.append(entry.run.p_run_id,entry.at,entry.run);removeJournal(key);}
+      } catch {report();}
+    }
+  }
+  async function deliverFinishes() {
+    for(const [key,entry] of journalEntries()) {
+      if(!key.endsWith(':finish')||entry.terminal||navigator.onLine===false)continue;
+      const b=getBatch(entry.run.p_mode), backoff=retryDue.get(key);
+      if(!b||backoff?.due>Date.now())continue;
+      try {
+        if(!(await b.getStatus(entry.run.p_run_id)).accepted) continue;
+        const {p_run_id,p_player_key}=entry.run;
+        if(await request('junglegym_finish_v1',{p_run_id,p_player_key,p_score:entry.score})!==true){
+          journal(key,{...entry,terminal:true});report();continue;
+        }
+        retryDue.delete(key);removeJournal(key);
+      } catch {
+        const attempt=(backoff?.attempt??0)+1;
+        retryDue.set(key,{due:Date.now()+Math.min(900_000,15_000*2**Math.min(6,attempt)),attempt});
+      }
+    }
+  }
+  function pump(urgentMode=null) {
+    if(pumping)return pumping;
+    pumping=(async()=>{
+      await persistStarts();
+      await Promise.all(modes.map(mode=>getBatch(mode)?.flush(urgentMode==='*'||urgentMode===mode)));
+      await deliverFinishes();
+    })().catch(report).finally(()=>pumping=undefined);
+    return pumping;
+  }
+  let recovering = false;
+  try { recovering=localStorage.getItem(batchUsed)==='1'; } catch {}
+  if(batchEnabled||recovering) {
+    setInterval(()=>void pump(),5000);
+    window.addEventListener('online',()=>void pump());
+    window.addEventListener('pageshow',()=>void pump());
+    window.addEventListener('pagehide',()=>void pump('*'));
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)void pump('*');else void pump();});
+  }
+
   window.JungleRanking = {
     start(mode, name) {
       if (!globalThis.crypto?.randomUUID) return null;
@@ -85,11 +176,25 @@
       }
       const run = { p_run_id: crypto.randomUUID(), p_player_key: playerKey,
         p_mode: mode, p_display_name: name || null };
+      if(batchEnabled&&getBatch(mode)) {
+        const routed={...run,batchV2:true};
+        journal(batchPrefix+run.p_run_id+':start',{run,at:Date.now()});
+        void pump();
+        return routed;
+      }
       enqueue(run);
       return run;
     },
-    finish(run, score) {
-      return enqueue(run, score);
+    async finish(run, score) {
+      if(!run?.batchV2)return enqueue(run,score);
+      if(!run.p_display_name||!Number.isInteger(score)||score<1||score>1000)return false;
+      const key=batchPrefix+run.p_run_id+':finish';
+      const waiting=()=>journalEntries().find(([id])=>id===key)?.[1];
+      if(waiting()?.terminal) return false;
+      journal(key,{run,score});
+      if(pumping)await pumping;
+      if(waiting()&&!waiting().terminal)await pump(run.p_mode);
+      return !waiting();
     },
     stats: () => request('junglegym_stats_v1'),
     board: mode => request('junglegym_board_v1', { p_mode: mode, p_offset: 0, p_limit: 30 })
