@@ -6,7 +6,8 @@ import sys, json, io, zipfile, tarfile, subprocess
 GAME = "https://chameleonjp-lab.github.io/junglegym_onigokko/"
 RANKING = "https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=junglegym_onigokko"
 REQUIRED = {"index.html", "ranking-manifest.json", "assets/css/game.css", "assets/js/game.js",
-            "assets/js/language.js", "assets/js/ranking.js", "assets/vendor/three-r128.min.js",
+            "assets/js/language.js", "assets/js/ranking.js", "assets/js/start-receipt-outbox.js",
+            "assets/vendor/three-r128.min.js",
             "assets/vendor/three-r128-LICENSE.txt", "assets/junglegym-social-v1.jpg"}
 OPTIONAL = {".nojekyll", "docs/adversarial-review.md"}
 
@@ -52,8 +53,12 @@ def verify(files):
     refs=[path_for(url) for url in markup.styles+markup.scripts+[markup.meta.get("og:image")]]
     if len(refs)!=len(set(refs)): raise ValueError("duplicate entry-point resource")
     if set(refs)!={"assets/css/game.css", "assets/vendor/three-r128.min.js", "assets/js/language.js",
-                  "assets/js/ranking.js", "assets/js/game.js", "assets/junglegym-social-v1.jpg"}:
+                  "assets/js/start-receipt-outbox.js", "assets/js/ranking.js", "assets/js/game.js",
+                  "assets/junglegym-social-v1.jpg"}:
         raise ValueError("unexpected or absent entry-point resource")
+    scripts=[path_for(url) for url in markup.scripts]
+    if scripts.index("assets/js/start-receipt-outbox.js") >= scripts.index("assets/js/ranking.js"):
+        raise ValueError("start receipt helper must load before ranking")
     for name in (p for p in refs if p.endswith(".js")):
         p=subprocess.run(["node","--check"],input=files[name],capture_output=True)
         if p.returncode: raise ValueError("invalid JavaScript: "+name)
