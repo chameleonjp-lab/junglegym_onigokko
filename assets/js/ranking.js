@@ -133,11 +133,18 @@
   async function deliverFinishes() {
     for(const [key,entry] of journalEntries()) {
       if(!key.endsWith(':finish')||entry.terminal||navigator.onLine===false)continue;
-      const b=getBatch(entry.run.p_mode), backoff=retryDue.get(key);
-      if(!b||backoff?.due>Date.now())continue;
+      const backoff=retryDue.get(key);
+      if(backoff?.due>Date.now())continue;
       try {
-        if(!(await b.getStatus(entry.run.p_run_id)).accepted) continue;
-        const {p_run_id,p_player_key}=entry.run;
+        const run=entry.run;
+        if(!run||typeof run.p_run_id!=='string'||key!==batchPrefix+run.p_run_id+':finish'||
+            typeof run.p_player_key!=='string'||!modes.includes(run.p_mode)||!Number.isFinite(entry.score)){
+          // A damaged row must not block the recovery of later results.
+          report();continue;
+        }
+        const b=getBatch(run.p_mode);
+        if(!b||!(await b.getStatus(run.p_run_id)).accepted)continue;
+        const {p_run_id,p_player_key}=run;
         if(await request('junglegym_finish_v1',{p_run_id,p_player_key,p_score:entry.score})!==true){
           journal(key,{...entry,terminal:true});report();continue;
         }

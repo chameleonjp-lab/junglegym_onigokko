@@ -32,7 +32,84 @@ const ctx=vm.createContext({window,document:doc,state,rankingList,rankingRetry,r
 vm.runInContext(client+'\nconst ranking = window.JungleRanking;\n'+game.slice(start,end),ctx,{timeout:1500});
 const ranking=window.JungleRanking;
 const show=async run=>{const result={run,mode:boardMode,score:32};state.rankingResult=result;await ctx.showResultRanking(result);};
+
+async function checkBatchRecovery() {
+  const prefix='jungle_gym_tag_batch_v2:';
+  const player='00000000-0000-4000-8000-000000000101';
+  const valid='00000000-0000-4000-8000-000000000102';
+  const held='00000000-0000-4000-8000-000000000103';
+  const bad=prefix+'damaged:finish';
+  const row=(id,mode)=>JSON.stringify({run:{p_run_id:id,p_player_key:player,p_mode:mode},score:32});
+  const data=new Map([[prefix+'used','1'],[bad,'{"bad":true}'],
+    [prefix+valid+':finish',row(valid,'hard')],[prefix+held+':finish',row(held,'oni_hard')]]);
+  let tick,warned=0;const sent=[];
+  const box={addEventListener(){},dispatchEvent(){warned++;},JungleStartReceiptOutbox:{
+    createReceiptOutbox:()=>({}),
+    createReceiptBatchClient:()=>({flush:async()=>{},getStatus:async id=>({accepted:id===valid})})
+  }};
+  vm.runInNewContext(client,{window:box,document:{addEventListener(){}},navigator:{onLine:true},
+    localStorage:{get length(){return data.size},key:i=>[...data.keys()][i],getItem:k=>data.get(k),
+      setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},
+    indexedDB:{},IDBKeyRange:{},Event:class{},AbortSignal,
+    setInterval:fn=>{tick=fn;},
+    async fetch(url,opts){sent.push([new URL(url).pathname.split('/').at(-1),JSON.parse(opts.body)]);
+      return {ok:true,json:async()=>true};}
+  },{timeout:1500});
+  assert.equal(typeof tick,'function');
+  tick();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(sent,[['junglegym_finish_v1',{p_run_id:valid,p_player_key:player,p_score:32}]]);
+  assert.ok(warned>0 && data.has(bad),'Malformed journal remains available for recovery');
+  assert.ok(!data.has(prefix+valid+':finish'),'Acknowledged finish cleared');
+  assert.ok(data.has(prefix+held+':finish'),'Unacknowledged finish retained');
+}
+
+async function checkReceiptCursor() {
+  const box = {};
+  const outboxSource = fs.readFileSync(require('node:path').join(__dirname,'../../assets/js/start-receipt-outbox.js'),'utf8');
+  vm.runInNewContext(outboxSource,{window:box});
+  const { createReceiptOutbox } = box.JungleStartReceiptOutbox;
+  const meta = new Map([['s', {owner:'sender-a', last:2, ack:0, leaseUntil:20_000, failures:0}]]);
+  const request = operation => {
+    const result = {};
+    queueMicrotask(() => {
+      result.result = operation();
+      result.onsuccess();
+    });
+    return result;
+  };
+  const indexedDB = {
+    open: () => request(() => ({
+      transaction() {
+        const tx = {
+          objectStore: () => ({
+            get: key => request(() => structuredClone(meta.get(key))),
+            put: (value, key) => request(() => {
+              meta.set(key, structuredClone(value));
+              queueMicrotask(() => queueMicrotask(() => tx.oncomplete()));
+            }),
+          }),
+        };
+        return tx;
+      },
+    })),
+  };
+  const outbox = createReceiptOutbox({indexedDB});
+  const sent = {owner:'sender-a', rows:[{seq:1}]};
+  assert.equal(await outbox.settle(sent, {status:'accepted', accepted_through:2}, 60_000, () => 0.5), true);
+  assert.equal(meta.get('s').ack, 1);
+  assert.equal(meta.get('s').last, 2);
+  assert.equal(meta.get('s').due, 120_000);
+
+  // The same stored starts can be retried and acknowledged by a request that actually contains them.
+  meta.get('s').owner = 'sender-b';
+  assert.equal(await outbox.settle({owner:'sender-b', rows:[{seq:2}]},
+    {status:'accepted', accepted_through:2}, 120_000, () => 0.5), true);
+  assert.equal(meta.get('s').ack, 2);
+}
+
 (async()=>{
+  await checkBatchRecovery();
+  await checkReceiptCursor();
   const guest=ranking.start(boardMode,'');
   await show(guest);
   assert.equal(calls[0][0],'junglegym_start_v1');
