@@ -32,7 +32,39 @@ const ctx=vm.createContext({window,document:doc,state,rankingList,rankingRetry,r
 vm.runInContext(client+'\nconst ranking = window.JungleRanking;\n'+game.slice(start,end),ctx,{timeout:1500});
 const ranking=window.JungleRanking;
 const show=async run=>{const result={run,mode:boardMode,score:32};state.rankingResult=result;await ctx.showResultRanking(result);};
+
+async function checkBatchRecovery() {
+  const prefix='jungle_gym_tag_batch_v2:';
+  const player='00000000-0000-4000-8000-000000000101';
+  const valid='00000000-0000-4000-8000-000000000102';
+  const held='00000000-0000-4000-8000-000000000103';
+  const bad=prefix+'damaged:finish';
+  const row=(id,mode)=>JSON.stringify({run:{p_run_id:id,p_player_key:player,p_mode:mode},score:32});
+  const data=new Map([[prefix+'used','1'],[bad,'{"bad":true}'],
+    [prefix+valid+':finish',row(valid,'hard')],[prefix+held+':finish',row(held,'oni_hard')]]);
+  let tick,warned=0;const sent=[];
+  const box={addEventListener(){},dispatchEvent(){warned++;},JungleStartReceiptOutbox:{
+    createReceiptOutbox:()=>({}),
+    createReceiptBatchClient:()=>({flush:async()=>{},getStatus:async id=>({accepted:id===valid})})
+  }};
+  vm.runInNewContext(client,{window:box,document:{addEventListener(){}},navigator:{onLine:true},
+    localStorage:{get length(){return data.size},key:i=>[...data.keys()][i],getItem:k=>data.get(k),
+      setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},
+    indexedDB:{},IDBKeyRange:{},Event:class{},AbortSignal,
+    setInterval:fn=>{tick=fn;},
+    async fetch(url,opts){sent.push([new URL(url).pathname.split('/').at(-1),JSON.parse(opts.body)]);
+      return {ok:true,json:async()=>true};}
+  },{timeout:1500});
+  assert.equal(typeof tick,'function');
+  tick();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(sent,[['junglegym_finish_v1',{p_run_id:valid,p_player_key:player,p_score:32}]]);
+  assert.ok(warned>0 && data.has(bad),'Malformed journal remains available for recovery');
+  assert.ok(!data.has(prefix+valid+':finish'),'Acknowledged finish cleared');
+  assert.ok(data.has(prefix+held+':finish'),'Unacknowledged finish retained');
+}
+
 (async()=>{
+  await checkBatchRecovery();
   const guest=ranking.start(boardMode,'');
   await show(guest);
   assert.equal(calls[0][0],'junglegym_start_v1');
