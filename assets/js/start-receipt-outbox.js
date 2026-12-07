@@ -71,8 +71,10 @@ function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start
       return tx(async(m)=>{
         const s=await request(m.get('s'));if(!s||s.owner!==sent.owner) return false;
         s.owner=null;s.leaseUntil=0;
-        const ack=data?.accepted_through;
-        if(data?.status==='accepted' && Number.isSafeInteger(ack) && ack>=s.ack && ack<=s.last) {
+        const serverAck=data?.accepted_through;
+        if(data?.status==='accepted' && Number.isSafeInteger(serverAck) && serverAck>=s.ack && serverAck<=max) {
+          // A retry can return a newer server cursor, but confirms only rows in this request.
+          const ack=Math.min(serverAck,sent.rows.at(-1).seq);
           const progressed=ack>s.ack; const complete=ack>=s.last;
           const partial=ack<sent.rows.at(-1).seq;
           s.ack=ack;

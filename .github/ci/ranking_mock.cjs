@@ -63,8 +63,53 @@ async function checkBatchRecovery() {
   assert.ok(data.has(prefix+held+':finish'),'Unacknowledged finish retained');
 }
 
+async function checkReceiptCursor() {
+  const box = {};
+  const outboxSource = fs.readFileSync(require('node:path').join(__dirname,'../../assets/js/start-receipt-outbox.js'),'utf8');
+  vm.runInNewContext(outboxSource,{window:box});
+  const { createReceiptOutbox } = box.JungleStartReceiptOutbox;
+  const meta = new Map([['s', {owner:'sender-a', last:2, ack:0, leaseUntil:20_000, failures:0}]]);
+  const request = operation => {
+    const result = {};
+    queueMicrotask(() => {
+      result.result = operation();
+      result.onsuccess();
+    });
+    return result;
+  };
+  const indexedDB = {
+    open: () => request(() => ({
+      transaction() {
+        const tx = {
+          objectStore: () => ({
+            get: key => request(() => structuredClone(meta.get(key))),
+            put: (value, key) => request(() => {
+              meta.set(key, structuredClone(value));
+              queueMicrotask(() => queueMicrotask(() => tx.oncomplete()));
+            }),
+          }),
+        };
+        return tx;
+      },
+    })),
+  };
+  const outbox = createReceiptOutbox({indexedDB});
+  const sent = {owner:'sender-a', rows:[{seq:1}]};
+  assert.equal(await outbox.settle(sent, {status:'accepted', accepted_through:2}, 60_000, () => 0.5), true);
+  assert.equal(meta.get('s').ack, 1);
+  assert.equal(meta.get('s').last, 2);
+  assert.equal(meta.get('s').due, 120_000);
+
+  // The same stored starts can be retried and acknowledged by a request that actually contains them.
+  meta.get('s').owner = 'sender-b';
+  assert.equal(await outbox.settle({owner:'sender-b', rows:[{seq:2}]},
+    {status:'accepted', accepted_through:2}, 120_000, () => 0.5), true);
+  assert.equal(meta.get('s').ack, 2);
+}
+
 (async()=>{
   await checkBatchRecovery();
+  await checkReceiptCursor();
   const guest=ranking.start(boardMode,'');
   await show(guest);
   assert.equal(calls[0][0],'junglegym_start_v1');
