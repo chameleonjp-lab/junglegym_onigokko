@@ -83,17 +83,18 @@ async function checkReceiptCursor() {
         const tx = {
           objectStore: () => ({
             get: key => request(() => structuredClone(meta.get(key))),
+            getAll: (minimum, limit) => request(() => [{seq:2}].filter(row=>row.seq>=minimum).slice(0,limit)),
             put: (value, key) => request(() => {
               meta.set(key, structuredClone(value));
-              queueMicrotask(() => queueMicrotask(() => tx.oncomplete()));
             }),
           }),
         };
+        setImmediate(() => tx.oncomplete());
         return tx;
       },
     })),
   };
-  const outbox = createReceiptOutbox({indexedDB});
+  const outbox = createReceiptOutbox({indexedDB,keyRange:{lowerBound:n=>n}});
   const sent = {owner:'sender-a', rows:[{seq:1}]};
   assert.equal(await outbox.settle(sent, {status:'accepted', accepted_through:2}, 60_000, () => 0.5), true);
   assert.equal(meta.get('s').ack, 1);
@@ -101,8 +102,14 @@ async function checkReceiptCursor() {
   assert.equal(meta.get('s').due, 120_000);
 
   // The same stored starts can be retried and acknowledged by a request that actually contains them.
-  meta.get('s').owner = 'sender-b';
-  assert.equal(await outbox.settle({owner:'sender-b', rows:[{seq:2}]},
+  assert.equal(await outbox.claim(60_001,true,'second-tab-close'),null);
+  assert.equal(await outbox.claim(119_999,true,'before-boundary'),null);
+  const expedited=await outbox.claim(60_002,'named-result','named-result');
+  assert.equal(expedited.first,2);
+  meta.get('s').owner=null;meta.get('s').leaseUntil=0;
+  const next=await outbox.claim(120_000,true,'sender-b');
+  assert.equal(next.first,2);
+  assert.equal(await outbox.settle(next,
     {status:'accepted', accepted_through:2}, 120_000, () => 0.5), true);
   assert.equal(meta.get('s').ack, 2);
 }

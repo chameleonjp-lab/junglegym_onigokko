@@ -159,7 +159,7 @@
     if(pumping)return pumping;
     pumping=(async()=>{
       await persistStarts();
-      await Promise.all(modes.map(mode=>getBatch(mode)?.flush(urgentMode==='*'||urgentMode===mode)));
+      await Promise.all(modes.map(mode=>getBatch(mode)?.flush(urgentMode===mode?'named-result':urgentMode==='*')));
       await deliverFinishes();
     })().catch(report).finally(()=>pumping=undefined);
     return pumping;
