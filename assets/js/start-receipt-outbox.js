@@ -9,18 +9,32 @@ function playDayJst(t) {
   if (!Number.isFinite(t) || t<0 || t>253402214399999) throw new TypeError('Invalid start timestamp');
   return new Date(t + 9*60*minute).toISOString().slice(0,10);
 }
-function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start-receipts:v2'}) {
+function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start-receipts:v2',diagnosticsEnabled=false}) {
   let opening;
   const open = async () => {
     if (!opening) {
       opening = (async () => {
-        const q = indexedDB.open(dbName,1);
-        q.onupgradeneeded=()=>{
+        const q = indexedDB.open(dbName,diagnosticsEnabled ? 2 : 1);
+        q.onupgradeneeded=event=>{
           const db=q.result;
+          if (event.oldVersion===1) {
+            const meta=q.transaction.objectStore('meta');
+            const current=meta.get('s');
+            current.onsuccess=()=>{
+              const state=current.result;
+              if (state?.terminal!=='before_rollout') return;
+              delete state.terminal;
+              state.failures=Math.max(state.failures,1);
+              meta.put(state,'s');
+            };
+            return;
+          }
           db.createObjectStore('meta');
           db.createObjectStore('entries',{keyPath:'seq'}).createIndex('id','id',{unique:true});
         };
-        return request(q);
+        const db=await request(q);
+        db.onversionchange=()=>{db.close();opening=undefined;};
+        return db;
       })();
     }
     try { return await opening; } catch (e) { opening=undefined; throw e; }
@@ -43,7 +57,7 @@ function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start
         const old=await request(e.index('id').get(id)); if(old) return old;
         const meta=await request(m.get('s'))??{producer:uuid(),last:0,ack:0,due:0,failures:0};
         if(!uuidV4.test(meta.producer)||meta.last>=max) throw new Error('Invalid or exhausted receipt stream');
-        if(meta.last===meta.ack) meta.due=startedAt+minute;
+        if(meta.last===meta.ack) meta.due=meta.failures>0?Math.max(meta.due,startedAt+minute):startedAt+minute;
         const row={seq:++meta.last,id,day,payload};
         await request(e.add(row));await request(m.put(meta,'s'));return row;
       });
@@ -51,7 +65,7 @@ function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start
     getStatus(id) {
       return tx(async (m,e)=>{
         const row=await request(e.index('id').get(id)); if(!row) return {known:false,accepted:false};
-        const meta=await request(m.get('s'));return {known:true,accepted:row.seq<=meta.ack};
+        const meta=await request(m.get('s'));return {known:true,accepted:row.seq<=meta.ack&&!row.held,held:row.held??null};
       });
     },
     claim(now,force,owner) {
@@ -62,18 +76,40 @@ function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start
         // Closing/background flushes must not shorten the shared interval after receipt.
         if(force!=='named-result' && Number.isSafeInteger(meta.lastAcceptedAt) && now<meta.lastAcceptedAt+minute) return null;
         const first=meta.ack+1;
-        const rows=await request(e.getAll(keyRange.lowerBound(first),30));
+        const range=meta.retryPrefixThrough===undefined ? keyRange.lowerBound(first) :
+          keyRange.bound(first,meta.retryPrefixThrough);
+        const rows=await request(e.getAll(range,30));
         if(rows.length===0 || rows[0].seq!==first ||
             rows.some((row,i)=>row.seq!==first+i)) throw new Error('Start journal has a sequence gap');
         meta.owner=owner;meta.leaseUntil=now+20_000;
-        await request(m.put(meta,'s'));return {owner,producer:meta.producer,first,rows};
+        await request(m.put(meta,'s'));return {owner,producer:meta.producer,first,slotBase:meta.slotBase??0,rows};
       });
     },
     settle(sent, data, now, random) {
-      return tx(async(m)=>{
-        const s=await request(m.get('s'));if(!s||s.owner!==sent.owner) return false;
+      return tx(async(m,e)=>{
+        const s=await request(m.get('s'));if(!s||s.owner!==sent.owner||s.producer!==sent.producer) return false;
         s.owner=null;s.leaseUntil=0;
-        const serverAck=data?.accepted_through;
+        const wireSlot=value=>Number.isSafeInteger(value)&&value>=0&&value<=max?value+(s.slotBase??0):NaN;
+        const serverAck=wireSlot(data?.accepted_through);
+        const rejected=wireSlot(data?.rejected_slot);
+        const dayRejected=diagnosticsEnabled && data?.status==='invalid' &&
+          data.reason==='before_rollout' && data.rejection_kind==='day_before_rollout';
+        if (dayRejected && serverAck===s.ack && rejected===s.ack+1 && sent.rows[0]?.seq===rejected) {
+          // Preserve the rejected receipt without using it as proof of accepted play.
+          await request(e.put({...sent.rows[0],held:'day_before_rollout'}));
+          s.slotBase=rejected;s.ack=rejected;s.producer=uuid();delete s.retryPrefixThrough;
+          s.failures=1;s.due=Math.max(now+minute,retryAt(now,1,data,random));
+          await request(m.put(s,'s'));
+          return false;
+        }
+        if (dayRejected && Number.isSafeInteger(rejected) && rejected>s.ack+1 &&
+            rejected<=sent.rows.at(-1).seq && Number.isSafeInteger(serverAck) && serverAck>=s.ack && serverAck<rejected) {
+          // The invalid reply does not move the cursor; first resend the exact valid prefix.
+          s.retryPrefixThrough=rejected-1;
+          s.failures=1;s.due=Math.max(now+minute,retryAt(now,1,data,random));
+          await request(m.put(s,'s'));
+          return false;
+        }
         if(data?.status==='accepted' && Number.isSafeInteger(serverAck) && serverAck>=s.ack && serverAck<=max) {
           // A retry can return a newer server cursor, but confirms only rows in this request.
           const ack=Math.min(serverAck,sent.rows.at(-1).seq);
@@ -81,6 +117,7 @@ function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start
           const partial=ack<sent.rows.at(-1).seq;
           if(progressed) s.lastAcceptedAt=now;
           s.ack=ack;
+          if(s.retryPrefixThrough===ack) delete s.retryPrefixThrough;
           s.failures=partial?s.failures+1:0;
           s.due=complete?0:partial?retryAt(now,s.failures,data,random):now+minute;
           await request(m.put(s,'s'));return progressed;
@@ -111,7 +148,7 @@ function createReceiptBatchClient({outbox,transport,uuid,now=Date.now,online=()=
       let reply;
       try {
         reply=await transport({
-          p_producer_id:sent.producer,p_from:sent.first,
+          p_producer_id:sent.producer,p_from:sent.first-sent.slotBase,
           p_run_ids:sent.rows.map(x=>x.id),p_days:sent.rows.map(x=>x.day),
           p_player_keys:sent.rows.map(x=>x.payload.p_player_key),p_names:sent.rows.map(x=>x.payload.p_display_name)
         });
@@ -125,7 +162,7 @@ function createReceiptBatchClient({outbox,transport,uuid,now=Date.now,online=()=
     async ensureReceipt(id) {
       for(let i=0;i<2;i++){
         const status=await outbox.getStatus(id);
-        if(status.accepted || !status.known) return status.accepted;
+        if(status.accepted || !status.known || status.held) return status.accepted;
         if(!await flush(true)) break;
       }
       return (await outbox.getStatus(id)).accepted;

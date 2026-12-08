@@ -6,6 +6,7 @@
   const playerKeyName = 'jungle_gym_tag_ranking_player_v1';
   const outboxPrefix = 'jungle_gym_tag_ranking_pending_v1:';
   const batchEnabled = false; // Enable new ingress only after verified server staging.
+  const batchDiagnosticsEnabled = false; // Requires the verified diagnostics receiver.
   const batchPrefix = 'jungle_gym_tag_batch_v2:';
   const batchUsed = batchPrefix+'used';
   const modes = ['normal','hard','oni_hard'];
@@ -93,7 +94,7 @@
     if (!batches.has(mode)) {
       batches.set(mode,api.createReceiptBatchClient({
         outbox:api.createReceiptOutbox({indexedDB,keyRange:IDBKeyRange,uuid,
-          dbName:batchPrefix+mode}),uuid,
+          dbName:batchPrefix+mode,diagnosticsEnabled:batchDiagnosticsEnabled}),uuid,
         transport:args=>request('junglegym_start_batch_v1',{...args,p_mode:mode},true),
         online:()=>navigator.onLine!==false,onError:report
       }));
@@ -143,7 +144,12 @@
           report();continue;
         }
         const b=getBatch(run.p_mode);
-        if(!b||!(await b.getStatus(run.p_run_id)).accepted)continue;
+        if(!b)continue;
+        const status=await b.getStatus(run.p_run_id);
+        if(status.held){
+          journal(key,{...entry,terminal:true});report();continue;
+        }
+        if(!status.accepted)continue;
         const {p_run_id,p_player_key}=run;
         if(await request('junglegym_finish_v1',{p_run_id,p_player_key,p_score:entry.score})!==true){
           journal(key,{...entry,terminal:true});report();continue;
