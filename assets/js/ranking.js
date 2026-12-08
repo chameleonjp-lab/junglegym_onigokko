@@ -94,7 +94,7 @@
     if (!batches.has(mode)) {
       batches.set(mode,api.createReceiptBatchClient({
         outbox:api.createReceiptOutbox({indexedDB,keyRange:IDBKeyRange,uuid,
-          dbName:batchPrefix+mode,diagnosticsEnabled:batchDiagnosticsEnabled}),uuid,
+          dbName:batchPrefix+mode,diagnosticsEnabled:batchDiagnosticsEnabled,onUpgradeBlocked:report}),uuid,
         transport:args=>request('junglegym_start_batch_v1',{...args,p_mode:mode},true),
         online:()=>navigator.onLine!==false,onError:report
       }));

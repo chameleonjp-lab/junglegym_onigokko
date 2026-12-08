@@ -21,7 +21,7 @@ try{
    return r.fulfill({json:true});
  }
  if(u.pathname.startsWith('/rpc/'))return r.abort('blockedbyclient');
- return r.fulfill({body:'<script src="/candidate.js"></script><script>window.makeBox=(dbName,diagnosticsEnabled)=>JungleStartReceiptOutbox.createReceiptOutbox({dbName,diagnosticsEnabled,indexedDB,keyRange:IDBKeyRange,uuid:()=>crypto.randomUUID()});</script>',contentType:'text/html'});});
+ return r.fulfill({body:'<script src="/candidate.js"></script><script>window.makeBox=(dbName,diagnosticsEnabled)=>JungleStartReceiptOutbox.createReceiptOutbox({dbName,diagnosticsEnabled,indexedDB,keyRange:IDBKeyRange,uuid:()=>crypto.randomUUID(),onUpgradeBlocked:()=>{window.upgradeBlocked=true}});</script>',contentType:'text/html'});});
  const p=await ctx.newPage(),q=await ctx.newPage();
  for(const page of [p,q]) await page.goto('https://jungle.test/');
  const id=n=>'903b30ac-d0b2-43c2-b05f-'+String(n).padStart(12,'0');
@@ -80,6 +80,24 @@ try{
  const delayed=await claim(q,day+620001,'delayed');
  assert.equal(delayed.first-delayed.slotBase,1);
  assert.deepEqual(delayed.rows.map(x=>x.id),[id(5)]);
+ // Cached older pages may hold v1 open; the new page reports and waits instead of replacing data.
+ await p.evaluate(()=>new Promise((resolve,reject)=>{
+   const old=indexedDB.open('upgrade-blocked',1);
+   old.onupgradeneeded=()=>{
+     old.result.createObjectStore('meta');
+     old.result.createObjectStore('entries',{keyPath:'seq'}).createIndex('id','id',{unique:true});
+   };
+   old.onerror=()=>reject(old.error);
+   old.onsuccess=()=>{window.olderHandle=old.result;resolve()};
+ }));
+ await q.evaluate(()=>{
+   const box=makeBox('upgrade-blocked',true);
+   window.upgradeBlocked=false;
+   window.blockedClaim=box.claim(Date.now(),false,'waiting');
+ });
+ await q.waitForFunction(()=>window.upgradeBlocked);
+ await p.evaluate(()=>olderHandle.close());
+ assert.equal(await q.evaluate(()=>window.blockedClaim),null);
  await ctx.close();
  console.log(mode+': old halted v1 upgraded, prefix accepted, held ID not ranked, valid named suffix preserved, stale replay ignored.');
  }

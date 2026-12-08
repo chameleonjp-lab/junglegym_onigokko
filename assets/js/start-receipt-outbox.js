@@ -9,12 +9,13 @@ function playDayJst(t) {
   if (!Number.isFinite(t) || t<0 || t>253402214399999) throw new TypeError('Invalid start timestamp');
   return new Date(t + 9*60*minute).toISOString().slice(0,10);
 }
-function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start-receipts:v2',diagnosticsEnabled=false}) {
+function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start-receipts:v2',diagnosticsEnabled=false,onUpgradeBlocked=()=>{}}) {
   let opening;
   const open = async () => {
     if (!opening) {
       opening = (async () => {
         const q = indexedDB.open(dbName,diagnosticsEnabled ? 2 : 1);
+        if (diagnosticsEnabled) q.onblocked=()=>onUpgradeBlocked();
         q.onupgradeneeded=event=>{
           const db=q.result;
           if (event.oldVersion===1) {
