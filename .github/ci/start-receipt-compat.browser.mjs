@@ -126,6 +126,32 @@ try{
  assert.equal((await status(q,202)).accepted,true);
  assert.equal((await status(q,203)).accepted,false);
  console.log('Partial ACK pacing, server floor, zero-progress retry and unsent receipts verified.');
+
+ // Switch diagnostics off without rolling the reader back to a v1-only bundle.
+ await choose(q,['rollback-reader',true]);
+ await append(q,301,day);await append(q,302,day+61000);
+ const initial=await claim(q,day+850000,'rollback-online');
+ await settle(q,initial,{status:'accepted',accepted_through:1},day+850001);
+ await q.reload();
+ const stale=await p.evaluate(mode=>new Promise(resolve=>{
+   const opening=indexedDB.open('rollback-reader-'+mode,1);
+   opening.onerror=()=>resolve(opening.error.name);
+   opening.onsuccess=()=>{opening.result.close();resolve('opened');};
+ }),mode);
+ assert.equal(stale,'VersionError');
+ await choose(p,['rollback-reader',false]);await choose(q,['rollback-reader',false]);
+ assert.equal((await status(p,301)).accepted,true);
+ assert.equal((await status(q,302)).accepted,false);
+ assert.equal(await claim(q,day+910000,'early-close',true),null);
+ const recovered=await claim(p,day+910001,'other-tab-off');
+ assert.equal(recovered.producer,initial.producer);
+ assert.equal(await claim(q,day+910002,'duplicate-tab-off',true),null);
+ assert.deepEqual(recovered.rows.map(r=>[r.id,r.day,r.payload.p_player_key,r.payload.p_display_name]),
+   [[id(302),'2026-12-08',id(99),'fixture']]);
+ await settle(p,recovered,{status:'accepted',accepted_through:2},day+910003);
+ assert.equal((await status(q,302)).accepted,true);
+ assert.equal(await claim(q,day+980000,'accepted-empty'),null);
+ console.log(mode+': same-origin rollback resumed original receipt; stale v1 failed safely.');
  // Cached older pages may hold v1 open; the new page reports and waits instead of replacing data.
  await p.evaluate(()=>new Promise((resolve,reject)=>{
    const old=indexedDB.open('upgrade-blocked',1);
