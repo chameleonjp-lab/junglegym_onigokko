@@ -14,7 +14,8 @@ function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start
   const open = async () => {
     if (!opening) {
       opening = (async () => {
-        const q = indexedDB.open(dbName,diagnosticsEnabled ? 2 : 1);
+        // Reading with diagnostics off must not downgrade an existing database.
+        const q = diagnosticsEnabled ? indexedDB.open(dbName,2) : indexedDB.open(dbName);
         if (diagnosticsEnabled) q.onblocked=()=>onUpgradeBlocked();
         q.onupgradeneeded=event=>{
           const db=q.result;
@@ -119,7 +120,7 @@ function createReceiptOutbox({indexedDB, keyRange, uuid, dbName='junglegym-start
           if(progressed) s.lastAcceptedAt=now;
           s.ack=ack;
           if(s.retryPrefixThrough===ack) delete s.retryPrefixThrough;
-          s.failures=partial?s.failures+1:0;
+          s.failures=partial?(progressed?1:s.failures+1):0;
           s.due=complete?0:partial?retryAt(now,s.failures,data,random):now+minute;
           await request(m.put(s,'s'));return progressed;
         }

@@ -80,6 +80,78 @@ try{
  const delayed=await claim(q,day+620001,'delayed');
  assert.equal(delayed.first-delayed.slotBase,1);
  assert.deepEqual(delayed.rows.map(x=>x.id),[id(5)]);
+ await choose(q,['partial-progress',true]);
+ await choose(p,['partial-progress',true]);
+ for(let n=100;n<138;n++) await append(q,n,day);
+ let t=day+700000;
+ let frame=await claim(q,t,'partial-a');
+ assert.equal(frame.rows.length,30);
+ await settle(q,frame,{status:'accepted',accepted_through:1,retry_after_seconds:90},t);
+ assert.equal(await claim(p,t+89999,'other-tab-close',true),null);
+ t+=90000;
+ frame=await claim(p,t,'partial-b');
+ assert.equal(frame.first,2);
+ assert.equal(await claim(q,t,'concurrent-tab',true),null);
+ await settle(p,frame,{status:'accepted',accepted_through:2},t);
+ assert.equal(await claim(q,t+59999,'interval',true),null);
+ t+=60000;
+ frame=await claim(q,t,'partial-c');
+ assert.ok(frame,'positive partial ACK must not escalate the normal one-minute interval');
+ assert.equal(frame.first,3);
+ await settle(q,frame,{status:'accepted',accepted_through:3},t);
+ assert.ok(await claim(q,t+60000,'partial-d'),'repeated positive partial ACKs must not grow the retry interval');
+ await choose(q,['no-progress',true]);
+ for(let n=200;n<238;n++) await append(q,n,day);
+ t+=240000;
+ frame=await claim(q,t,'zero-initial');
+ await settle(q,frame,{status:'accepted',accepted_through:2},t);
+ t+=60000;
+ frame=await claim(q,t,'zero-start');
+ for (const interval of [60000,120000,240000]) {
+  await settle(q,frame,{status:'accepted',accepted_through:2},t);
+  assert.equal(await claim(q,t+interval-1,'no-progress-early',true),null);
+  t+=interval;
+  if (interval===120000) {
+   await q.reload(); await choose(q,['no-progress',true]);
+  }
+  frame=await claim(q,t,'no-progress-next');
+  assert.ok(frame,'retry deadline survives reopening');
+  assert.equal(frame.first,3);
+  assert.equal(frame.rows[0].id,id(202));
+ }
+ await settle(q,frame,{status:'accepted',accepted_through:3},t);
+ frame=await claim(q,t+60000,'progress-resets-backoff');
+ assert.equal(frame.first,4);
+ assert.equal(frame.rows[0].id,id(203));
+ assert.equal((await status(q,202)).accepted,true);
+ assert.equal((await status(q,203)).accepted,false);
+ console.log('Partial ACK pacing, server floor, zero-progress retry and unsent receipts verified.');
+
+ // Switch diagnostics off without rolling the reader back to a v1-only bundle.
+ await choose(q,['rollback-reader',true]);
+ await append(q,301,day);await append(q,302,day+61000);
+ const initial=await claim(q,day+850000,'rollback-online');
+ await settle(q,initial,{status:'accepted',accepted_through:1},day+850001);
+ await q.reload();
+ const stale=await p.evaluate(mode=>new Promise(resolve=>{
+   const opening=indexedDB.open('rollback-reader-'+mode,1);
+   opening.onerror=()=>resolve(opening.error.name);
+   opening.onsuccess=()=>{opening.result.close();resolve('opened');};
+ }),mode);
+ assert.equal(stale,'VersionError');
+ await choose(p,['rollback-reader',false]);await choose(q,['rollback-reader',false]);
+ assert.equal((await status(p,301)).accepted,true);
+ assert.equal((await status(q,302)).accepted,false);
+ assert.equal(await claim(q,day+910000,'early-close',true),null);
+ const recovered=await claim(p,day+910001,'other-tab-off');
+ assert.equal(recovered.producer,initial.producer);
+ assert.equal(await claim(q,day+910002,'duplicate-tab-off',true),null);
+ assert.deepEqual(recovered.rows.map(r=>[r.id,r.day,r.payload.p_player_key,r.payload.p_display_name]),
+   [[id(302),'2026-12-08',id(99),'fixture']]);
+ await settle(p,recovered,{status:'accepted',accepted_through:2},day+910003);
+ assert.equal((await status(q,302)).accepted,true);
+ assert.equal(await claim(q,day+980000,'accepted-empty'),null);
+ console.log(mode+': same-origin rollback resumed original receipt; stale v1 failed safely.');
  // Cached older pages may hold v1 open; the new page reports and waits instead of replacing data.
  await p.evaluate(()=>new Promise((resolve,reject)=>{
    const old=indexedDB.open('upgrade-blocked',1);
