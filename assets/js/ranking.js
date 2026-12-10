@@ -15,6 +15,7 @@
   const memory = new Map();
   const uuid = () => crypto.randomUUID();
   let pumping;
+  let nextModeProbeAt = 0;
   const report = () => window.dispatchEvent(new Event('junglegym-start-batch-warning'));
   const pending = new Map();
   const sending = new Map();
@@ -161,18 +162,48 @@
       }
     }
   }
+  function modeHasStoredStarts(mode) {
+    return new Promise(resolve=>{
+      let opening;
+      try { opening=indexedDB.open(batchPrefix+mode); } catch { resolve(false); return; }
+      opening.onupgradeneeded=()=>opening.transaction.abort();
+      opening.onerror=opening.onblocked=()=>resolve(false);
+      opening.onsuccess=()=>{
+        const db=opening.result;
+        if(!db.objectStoreNames.contains('meta')) { db.close(); resolve(false); return; }
+        let tx;
+        try { tx=db.transaction('meta','readonly'); } catch { db.close(); resolve(false); return; }
+        const query=tx.objectStore('meta').get('s');
+        tx.onerror=tx.onabort=()=>{ db.close(); resolve(false); };
+        tx.oncomplete=()=>{
+          const row=query.result;
+          db.close();
+          resolve(Number.isSafeInteger(row?.last)&&Number.isSafeInteger(row?.ack)&&row.last>row.ack&&!row.terminal);
+        };
+      };
+    });
+  }
   function pump(urgentMode=null) {
     if(pumping)return pumping;
     pumping=(async()=>{
       await persistStarts();
-      await Promise.all(modes.map(mode=>getBatch(mode)?.flush(urgentMode===mode?'named-result':urgentMode==='*')));
+      if(!batchEnabled&&!recovering&&navigator.onLine!==false&&Date.now()>=nextModeProbeAt){
+        // The LocalStorage marker may be unavailable even after a start reached IndexedDB.
+        // Inspect existing mode databases without creating empty databases or changing enrollment.
+        nextModeProbeAt=Date.now()+60_000;
+        await Promise.all(modes.filter(mode=>!batches.has(mode)).map(async mode=>{
+          if(await modeHasStoredStarts(mode))getBatch(mode);
+        }));
+      }
+      const sendModes=batchEnabled||recovering?modes:[...batches.keys()];
+      await Promise.all(sendModes.map(mode=>getBatch(mode)?.flush(urgentMode===mode?'named-result':urgentMode==='*')));
       await deliverFinishes();
     })().catch(report).finally(()=>pumping=undefined);
     return pumping;
   }
   let recovering = false;
   try { recovering=localStorage.getItem(batchUsed)==='1'; } catch {}
-  if(batchEnabled||recovering) {
+  if(globalThis.indexedDB&&globalThis.IDBKeyRange) {
     setInterval(()=>void pump(),5000);
     window.addEventListener('online',()=>void pump());
     window.addEventListener('pageshow',()=>void pump());

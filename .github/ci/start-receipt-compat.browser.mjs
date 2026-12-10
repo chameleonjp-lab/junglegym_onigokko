@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
-const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browsers=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const engine=process.argv[2] || 'chromium';
+assert.ok(['chromium','webkit'].includes(engine));
 const source=await readFile(new URL('../../assets/js/start-receipt-outbox.js',import.meta.url),'utf8');
 const ranking=(await readFile(new URL('../../assets/js/ranking.js',import.meta.url),'utf8'))
   .replace(/const endpoint = .*;/,"const endpoint = 'https://jungle.test/rpc/';")
   .replace(/const publicKey = .*;/,"const publicKey = 'fixture';")
   .replace('const batchDiagnosticsEnabled = false','const batchDiagnosticsEnabled = true')
   .replace('  function pump(', '  window.runFixtureFinishes=deliverFinishes;\n  function pump(');
-const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+const browser=await browsers[engine].launch(engine==='chromium'?{...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']}:undefined);
 try{
  for(const mode of ['normal','hard','oni_hard']) {
  const ctx=await browser.newContext({serviceWorkers:'block'});
