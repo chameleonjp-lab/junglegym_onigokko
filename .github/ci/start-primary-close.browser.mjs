@@ -20,7 +20,7 @@ const until=async(test)=>{
   assert.fail('isolated start was not consumed once');
 };
 try{
-  for(const gameMode of modes)for(const fault of ['deny','stall','conflict']){
+  for(const gameMode of modes)for(const fault of ['deny','stall','conflict','consumed']){
     const ctx=await browser.newContext({serviceWorkers:'block'});
     const starts=[],unexpected=[];
     try{
@@ -64,6 +64,9 @@ try{
         const sibling=await open('observer');
         const other={run,createdAt:at-1};
         await sibling.evaluate(({key,other})=>localStorage.setItem(key,JSON.stringify(other)),{key,other});
+        // Browser engines may propagate storage changes between processes
+        // asynchronously. This case checks an already-visible conflicting row.
+        await p.waitForFunction(({key,other})=>localStorage.getItem(key)===JSON.stringify(other),{key,other});
         await p.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
         assert.deepEqual(await read(sibling),other);
         await p.close();
@@ -71,14 +74,41 @@ try{
       }else{
         await p.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
         assert.deepEqual(await read(p),{run,createdAt:at});
-        await p.close();
-        assert.deepEqual(starts,[]);
-        const tabs=await Promise.all([open('restored'),open('restored')]);
-        await Promise.all(tabs.map(q=>q.evaluate(()=>window.dispatchEvent(new Event('online')))));
-        await until(async()=>starts.length===1&&(await read(tabs[0]))===null);
-        assert.deepEqual(starts,[run]);
-        await Promise.all(tabs.map(q=>q.evaluate(()=>window.dispatchEvent(new Event('online')))));
-        assert.deepEqual(starts,[run]);
+        if(fault==='consumed'){
+          const sibling=await open('restored');
+          await sibling.evaluate(()=>window.dispatchEvent(new Event('online')));
+          await until(async()=>starts.length===1&&(await read(sibling))===null);
+          await p.waitForFunction(key=>localStorage.getItem(key)===null,key);
+          await p.evaluate(t=>{
+            window.clock=t+300000;
+            window.resumeIdb=true;
+            window.dispatchEvent(new Event('online'));
+            window.dispatchEvent(new PageTransitionEvent('pagehide'));
+          },at);
+          // Wait for the original tab's IndexedDB and navigator.locks work.
+          await p.evaluate(async key=>{
+            const idb=await new Promise((resolve,reject)=>{
+              const q=indexedDB.open('jungle_gym_tag_legacy_fallback_v1');
+              q.onupgradeneeded=()=>q.transaction.abort();
+              q.onsuccess=()=>resolve(q.result);
+              q.onerror=()=>q.error?.name==='AbortError'?resolve(null):reject(q.error);
+            });
+            idb?.close();
+            await navigator.locks?.request(key,()=>{});
+          },key);
+          assert.equal(await read(sibling),null,'do not recreate the consumed record');
+          assert.deepEqual(starts,[run],'restored original tab must not resend an acknowledged record');
+          await p.close();
+        }else{
+          await p.close();
+          assert.deepEqual(starts,[]);
+          const tabs=await Promise.all([open('restored'),open('restored')]);
+          await Promise.all(tabs.map(q=>q.evaluate(()=>window.dispatchEvent(new Event('online')))));
+          await until(async()=>starts.length===1&&(await read(tabs[0]))===null);
+          assert.deepEqual(starts,[run]);
+          await Promise.all(tabs.map(q=>q.evaluate(()=>window.dispatchEvent(new Event('online')))));
+          assert.deepEqual(starts,[run]);
+        }
       }
       assert.deepEqual(unexpected,[]);
       console.log(engineName,gameMode,fault,'passed');
