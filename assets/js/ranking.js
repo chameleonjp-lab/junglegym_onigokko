@@ -30,18 +30,41 @@
     }
   } catch (error) {}
 
+  function overloadDelay(raw) {
+    const value = raw?.trim();
+    if (!value) return;
+    const date = /^(?:[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT|[A-Za-z]+, \d{2}-[A-Za-z]{3}-\d{2} \d{2}:\d{2}:\d{2} GMT|[A-Za-z]{3} [A-Za-z]{3} {1,2}\d{1,2} \d{2}:\d{2}:\d{2} \d{4})$/;
+    const seconds = /^\d+$/.test(value) ? Number(value) :
+      date.test(value) ? Math.ceil((Date.parse(value.endsWith(' GMT') ? value : value+' GMT')-Date.now())/1000) : NaN;
+    if (Number.isFinite(seconds)) return Math.min(3600,Math.max(0,seconds));
+  }
+
   async function request(name, args = {}, keepalive = false) {
-    const response = await fetch(endpoint + name, {
-      method: 'POST',
-      headers: { apikey: publicKey, 'Content-Type': 'application/json' },
-      credentials: 'omit',
-      keepalive,
-      redirect: 'error',
-      body: JSON.stringify(args),
-      signal: AbortSignal.timeout(8000)
-    });
-    if (!response.ok) throw new Error('Ranking request failed');
-    return response.json();
+    const native = globalThis.AbortSignal?.timeout?.(8000);
+    const controller = !native && typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(()=>controller.abort(),8000) : undefined;
+    try {
+      const response = await fetch(endpoint + name, {
+        method: 'POST',
+        headers: { apikey: publicKey, 'Content-Type': 'application/json' },
+        credentials: 'omit',
+        keepalive,
+        redirect: 'error',
+        body: JSON.stringify(args),
+        signal: native ?? controller?.signal,
+      });
+      if (name === 'junglegym_start_batch_v1' && (response.status===429 || response.status===503)) {
+        const delay = overloadDelay(response.headers.get('Retry-After'));
+        if (delay !== undefined) {
+          void response.body?.cancel().catch(()=>{});
+          return {status:'retry',retry_after_seconds:delay};
+        }
+      }
+      if (!response.ok) throw new Error('Ranking request failed');
+      return await response.json();
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   function runKey(run, ending) {
