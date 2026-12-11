@@ -13,7 +13,7 @@
   const modes = ['normal','hard','oni_hard'];
   const retryDue = new Map();
   const legacyHolds = new Map();
-  let legacyTimer;
+  let legacyTimer, storageRetryTimer, batchPumpBound=false;
   let legacyAckDb;
   const legacyAckLimit = 256;
   const batches = new Map();
@@ -33,6 +33,21 @@
   const fallbackName='jungle_gym_tag_legacy_fallback_v1';
   const sending = new Map();
   let playerKey;
+
+  // null: API is absent. undefined: the browser refused the read and a
+  // durable receipt or cooldown may still exist behind it.
+  function storageFactory() {
+    try { return globalThis.indexedDB ?? null; }
+    catch { return undefined; }
+  }
+  function retryStorageLater() {
+    if(storageRetryTimer!==undefined)return;
+    storageRetryTimer=setTimeout(()=>{
+      storageRetryTimer=undefined;
+      bindBatchPump();
+      void retryPending();
+    },30_000);
+  }
 
   try {
     playerKey = localStorage.getItem(playerKeyName);
@@ -110,10 +125,10 @@
   // A second process may briefly see the old LocalStorage value even after
   // the browser lock is free. Consult committed ACKs for recovered receipts.
   function legacyAck(key, mode, write = false) {
-    if (!globalThis.indexedDB || !modes.includes(mode)) return Promise.resolve(false);
+    if (!storageFactory() || !modes.includes(mode)) return Promise.resolve(false);
     legacyAckDb ??= new Promise(resolve => {
       try {
-        const req = indexedDB.open('jungle_gym_tag_legacy_accepted_v1', 1);
+        const req = storageFactory().open('jungle_gym_tag_legacy_accepted_v1', 1);
         let blocked = false;
         req.onupgradeneeded = () => req.result.createObjectStore('accepted');
         req.onblocked = () => { blocked = true; resolve(null); };
@@ -146,13 +161,13 @@
   }
 
   function fallbackDb(create) {
-    if (!globalThis.indexedDB) return Promise.resolve(null);
+    if (!storageFactory()) return Promise.resolve(null);
     if(fallbackStorage) return fallbackStorage;
     if(fallbackOpening) return create&&!fallbackCreating?fallbackOpening.then(db=>db??fallbackDb(true)):fallbackOpening;
     fallbackCreating=create;
     fallbackOpening=new Promise(resolve=>{
       try {
-        const req=globalThis.indexedDB.open(fallbackName);
+        const req=storageFactory().open(fallbackName);
         let blocked=false;
         req.onupgradeneeded=()=>{if(create)req.result.createObjectStore('outbox');else req.transaction.abort();};
         req.onblocked=()=>{blocked=true;resolve(null);};
@@ -233,6 +248,8 @@
     if (sending.has(key)) return sending.get(key);
     const entry = pending.get(key);
     if (!entry) return Promise.resolve(true);
+    if(storageFactory()===undefined){retryStorageLater();return Promise.resolve(false);}
+    if(globalThis.navigator?.onLine===false)return Promise.resolve(false);
     if (legacyHold(entry.run?.p_mode)>Date.now()) {
       scheduleLegacyRetry();
       return Promise.resolve(false);
@@ -246,7 +263,7 @@
         const due=await readDurableHold(mode);
         if(Number.isSafeInteger(due))legacyHolds.set(mode,Math.max(legacyHold(mode),due));
       }
-      if (globalThis.indexedDB && (persistedLegacy.has(key)||fallbackLegacy.has(key)) && await legacyAck(key,mode)) {
+      if (storageFactory() && (persistedLegacy.has(key)||fallbackLegacy.has(key)) && await legacyAck(key,mode)) {
         pending.delete(key);persistedLegacy.delete(key);
         if(fallbackLegacy.delete(key))await fallbackRow(key,true);
         try { localStorage.removeItem(key); } catch { /* Already accepted. */ }
@@ -269,7 +286,7 @@
             throw new Error('Result rejected');
           }
         }
-        if (globalThis.indexedDB && (persistedLegacy.has(key)||fallbackLegacy.has(key))) await legacyAck(key,mode,true);
+        if (storageFactory() && (persistedLegacy.has(key)||fallbackLegacy.has(key))) await legacyAck(key,mode,true);
         if(fallbackLegacy.delete(key))await fallbackRow(key,true);
         pending.delete(key);
         persistedLegacy.delete(key);
@@ -281,7 +298,7 @@
           const due=Math.max(legacyHold(mode),error.retryAt);
           legacyHolds.set(mode,due);
           try { localStorage.setItem(legacyHoldPrefix+mode,String(due)); }
-          catch { if(globalThis.indexedDB)await fallbackHold(mode,due); }
+          catch { if(storageFactory())await fallbackHold(mode,due); }
           scheduleLegacyRetry();
         }
         return false;
@@ -294,23 +311,42 @@
     return task;
   }
 
+  function stageLegacy(key, entry) {
+    if(persistedLegacy.has(key)||fallbackLegacy.has(key))return Promise.resolve(true);
+    if(storingLegacy.has(key))return storingLegacy.get(key);
+    if(!storageFactory())return Promise.resolve(false);
+    const stage=reserveLegacy(key,entry).then(ok=>{
+      if(ok)fallbackLegacy.add(key);
+      return ok===true;
+    }).finally(()=>storingLegacy.delete(key));
+    storingLegacy.set(key,stage);
+    return stage;
+  }
+
   function enqueue(run, score) {
     const key = runKey(run, score !== undefined);
     const entry = { run, score, createdAt:legacyStartTimes.get(run)??Date.now() };
     pending.set(key, entry);
     try { localStorage.setItem(key, JSON.stringify(entry)); persistedLegacy.add(key); }
     catch {
-      if(globalThis.indexedDB) {
-        const stage=reserveLegacy(key,entry).then(ok=>{if(ok)fallbackLegacy.add(key);else report();}).finally(()=>storingLegacy.delete(key));
-        storingLegacy.set(key,stage);
-      }
+      void stageLegacy(key,entry).then(ok=>{if(!ok){report();retryStorageLater();}});
     }
     return send(key);
   }
 
   async function retryPending() {
-    if (globalThis.navigator?.onLine===false) return;
-    if(globalThis.indexedDB)await readFallback();
+    const factory=storageFactory();
+    if(factory===undefined){retryStorageLater();return;}
+    if(factory)await readFallback();
+    for (const [key, entry] of pending) {
+      if(persistedLegacy.has(key)||fallbackLegacy.has(key))continue;
+      try {
+        localStorage.setItem(key,JSON.stringify(entry));persistedLegacy.add(key);
+      } catch {
+        if(!await stageLegacy(key,entry))retryStorageLater();
+      }
+    }
+    if(globalThis.navigator?.onLine===false)return;
     for (const key of pending.keys()) await send(key);
     scheduleLegacyRetry();
   }
@@ -319,10 +355,10 @@
 
   function getBatch(mode) {
     const api=window.JungleStartReceiptOutbox;
-    if (!modes.includes(mode)||!api||!globalThis.indexedDB||!globalThis.IDBKeyRange) return null;
+    if (!modes.includes(mode)||!api||!storageFactory()||!globalThis.IDBKeyRange) return null;
     if (!batches.has(mode)) {
       batches.set(mode,api.createReceiptBatchClient({
-        outbox:api.createReceiptOutbox({indexedDB,keyRange:IDBKeyRange,uuid,
+        outbox:api.createReceiptOutbox({indexedDB:storageFactory(),keyRange:IDBKeyRange,uuid,
           dbName:batchPrefix+mode,diagnosticsEnabled:batchDiagnosticsEnabled,onUpgradeBlocked:report}),uuid,
         transport:args=>request('junglegym_start_batch_v1',{...args,p_mode:mode},true),
         online:()=>navigator.onLine!==false,onError:report
@@ -393,7 +429,7 @@
   function modeHasStoredStarts(mode) {
     return new Promise(resolve=>{
       let opening;
-      try { opening=indexedDB.open(batchPrefix+mode); } catch { resolve(false); return; }
+      try { opening=storageFactory().open(batchPrefix+mode); } catch { resolve(false); return; }
       opening.onupgradeneeded=()=>opening.transaction.abort();
       opening.onerror=opening.onblocked=()=>resolve(false);
       opening.onsuccess=()=>{
@@ -431,7 +467,11 @@
   }
   let recovering = false;
   try { recovering=localStorage.getItem(batchUsed)==='1'; } catch {}
-  if(globalThis.indexedDB&&globalThis.IDBKeyRange) {
+  function bindBatchPump() {
+    const factory=storageFactory();
+    if(factory===undefined){retryStorageLater();return;}
+    if(batchPumpBound||!factory||!globalThis.IDBKeyRange)return;
+    batchPumpBound=true;
     setInterval(()=>void pump(),5000);
     window.addEventListener('online',()=>void pump());
     window.addEventListener('pageshow',()=>void pump());
@@ -439,6 +479,7 @@
     document.addEventListener('visibilitychange',()=>{if(document.hidden)void pump('*');else void pump();});
   }
 
+  bindBatchPump();
   window.JungleRanking = {
     start(mode, name) {
       if (!globalThis.crypto?.randomUUID) return null;
