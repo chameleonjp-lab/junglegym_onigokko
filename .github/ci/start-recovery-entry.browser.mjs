@@ -206,11 +206,14 @@ try{
  await congestion.close();
  console.log(engine+': 429 seconds and 503 date survive OFF/reopen in two tabs and JST midnight; the unaffected mode is not blocked.');
  console.log(engine+': OFF recovers all three modes without their LocalStorage markers, preserving JST date and ID.');
- {
+ for (const scenario of ['steady','close writer','stale LocalStorage read']) {
+const closeWriter=scenario==='close writer';
 const base='https://jungle-legacy.test',rpc='https://jungle-rpc.test';
 const start=Date.parse('2026-12-10T14:59:59Z');
 const localHold='jungle_gym_tag_legacy_hold_v1:normal';
-let now=start,calls=[];
+let now=start,calls=[],writer;
+let unblock;
+const held=new Promise(resolve=>{unblock=resolve;});
  const ctx=await browser.newContext({serviceWorkers:'block'});
  const cors={'access-control-allow-origin':base,'access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'apikey,content-type','access-control-expose-headers':'retry-after'};
  await ctx.route('**/*',async route=>{
@@ -221,6 +224,11 @@ let now=start,calls=[];
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
   const payload=route.request().postDataJSON();calls.push(payload);
   if(payload.p_mode==='normal'&&calls.filter(x=>x.p_mode==='normal').length===1)return route.fulfill({status:503,headers:{...cors,'retry-after':'600'},body:'mock overload'});
+  if(closeWriter&&payload.p_mode==='normal'&&calls.filter(x=>x.p_mode==='normal').length===2){
+   writer=route.request().frame().page();
+   await held;
+   return route.abort().catch(()=>{});
+  }
   return route.fulfill({headers:cors,json:true});
  });
  async function open(){const p=await ctx.newPage();await p.goto(base);await p.waitForFunction(()=>window.JungleRanking);return p;}
@@ -234,18 +242,32 @@ let now=start,calls=[];
  assert.equal(calls.filter(x=>x.p_mode==='normal').length,1,'65000 ms reopen must not replay a held record');
  assert.equal(calls.filter(x=>x.p_mode==='hard').length,1);
  assert.equal(await left.evaluate(k=>Number(localStorage.getItem(k)),localHold),start+600000);
+ const key='jungle_gym_tag_ranking_pending_v1:'+receipt.p_run_id+':start';
+ if(scenario==='stale LocalStorage read')await right.evaluate(key=>{
+  const old=Storage.prototype.getItem;
+  const captured=localStorage.getItem(key);
+  if(!captured)throw Error('fixture requires a pending old copy');
+  Storage.prototype.getItem=function(k){const value=old.call(this,k);return k===key&&value===null?captured:value;};
+ },key);
  const wake=(p,t)=>p.evaluate(t=>{window.testTime=t;window.dispatchEvent(new Event('online'));},t);
  await Promise.all([wake(left,start+599999),wake(right,start+599999)]);
  await new Promise(r=>setTimeout(r,100));assert.equal(calls.length,2);
  await Promise.all([wake(left,start+600001),wake(right,start+600001)]);
  await until(async()=>calls,v=>v.length>=3);
- const key='jungle_gym_tag_ranking_pending_v1:'+receipt.p_run_id+':start';
- await left.waitForFunction(k=>localStorage.getItem(k)===null,key);
- await Promise.all([wake(left,start+650000),wake(right,start+650000)]);
+ let live=[left,right];
+ if(closeWriter){
+  await until(async()=>writer,Boolean);
+  await writer.close();unblock();
+  live=live.filter(x=>x!==writer);
+  await until(async()=>calls,v=>v.length>=4);
+ }
+ await live[0].waitForFunction(k=>localStorage.getItem(k)===null,key);
+ await Promise.all(live.map(p=>wake(p,start+650000)));
  await new Promise(r=>setTimeout(r,120));
- assert.equal(calls.length,3,'two tabs do not replay an acknowledged pending start');
- assert.deepEqual(calls.filter(x=>x.p_mode==='normal'),[receipt,receipt]);
+ assert.equal(calls.length,closeWriter?4:3,'two tabs do not replay an acknowledged pending start');
+ assert.deepEqual(calls.filter(x=>x.p_mode==='normal'),Array(closeWriter?3:2).fill(receipt));
  assert.deepEqual(calls.filter(x=>x.p_mode==='hard'),[hard]);
- console.log('PASS 600s wait, separate mode, original ID, concurrent reopen, no replay after acknowledgement');
+ await ctx.close();
+ console.log('PASS 600s wait, independent mode, same ID, at most one sender; '+scenario);
  }
 }finally{releaseReceipts();await browser.close();}
