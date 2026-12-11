@@ -183,12 +183,12 @@ try{
  await startAll.evaluate(()=>Object.defineProperty(navigator,'onLine',{value:false,configurable:true}));
  await startAll.close();
  stagedNew=false;
- const again=await congestion.newPage();
- await again.goto(origin+'/');
- await wake(again,at+659999);
+ const [again,alongside]=await Promise.all([congestion.newPage(),congestion.newPage()]);
+ await Promise.all([again.goto(origin+'/'),alongside.goto(origin+'/')]);
+ await Promise.all([wake(again,at+659999),wake(alongside,at+659999)]);
  await new Promise(r=>setTimeout(r,150));
  assert.equal(sends.length,3);
- await wake(again,at+660000);
+ await Promise.all([wake(again,at+660000),wake(alongside,at+660000)]);
  await until(()=>sends.length===5,'only the two overloaded modes resume at expiry');
  for(const mode of ['normal','hard']){
   const retry=sends.filter(p=>p.p_mode===mode);
@@ -196,8 +196,11 @@ try{
   assert.equal(retry[1].p_days[0],'2026-12-10');
   await until(async()=>(await state(again,mode)).ack===1,'retry accepted '+mode);
  }
+ await Promise.all([wake(again,at+900000),wake(alongside,at+900000)]);
+ await new Promise(r=>setTimeout(r,150));
+ assert.equal(sends.length,5,'neither reopened tab repeats an accepted batch');
  assert.equal(sends.filter(p=>p.p_mode==='oni_hard').length,1);
  await congestion.close();
- console.log(engine+': 429 seconds and 503 date survive OFF/reopen and JST midnight; the unaffected mode is not blocked.');
+ console.log(engine+': 429 seconds and 503 date survive OFF/reopen in two tabs and JST midnight; the unaffected mode is not blocked.');
  console.log(engine+': OFF recovers all three modes without their LocalStorage markers, preserving JST date and ID.');
 }finally{releaseReceipts();await browser.close();}
