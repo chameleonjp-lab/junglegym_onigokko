@@ -206,7 +206,7 @@ try{
  await congestion.close();
  console.log(engine+': 429 seconds and 503 date survive OFF/reopen in two tabs and JST midnight; the unaffected mode is not blocked.');
  console.log(engine+': OFF recovers all three modes without their LocalStorage markers, preserving JST date and ID.');
- for (const scenario of ['steady','close writer','stale LocalStorage read']) {
+ for (const scenario of ['steady','close writer','stale LocalStorage read','LocalStorage writes refused']) {
 const closeWriter=scenario==='close writer';
 const base='https://jungle-legacy.test',rpc='https://jungle-rpc.test';
 const start=Date.parse('2026-12-10T14:59:59Z');
@@ -215,6 +215,18 @@ let now=start,calls=[],writer;
 let unblock;
 const held=new Promise(resolve=>{unblock=resolve;});
  const ctx=await browser.newContext({serviceWorkers:'block'});
+ if(scenario==='LocalStorage writes refused')await ctx.addInitScript(()=>{
+  const raw=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){
+   if(k.startsWith('jungle_gym_tag_ranking_pending_v1:')||k.startsWith('jungle_gym_tag_legacy_hold_v1:'))throw new DOMException('fixture quota','QuotaExceededError');
+   return raw.call(this,k,v);
+  };
+ });
+ const fallbackRows=p=>p.evaluate(()=>new Promise((resolve,reject)=>{
+  const r=indexedDB.open('jungle_gym_tag_legacy_fallback_v1');r.onupgradeneeded=()=>r.transaction.abort();r.onerror=()=>reject(r.error);
+  r.onsuccess=()=>{const db=r.result,tx=db.transaction('outbox');const q=tx.objectStore('outbox').getAll();
+   tx.oncomplete=()=>{db.close();resolve(q.result);};tx.onabort=()=>{db.close();reject(tx.error);};};
+ }));
  const cors={'access-control-allow-origin':base,'access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'apikey,content-type','access-control-expose-headers':'retry-after'};
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -236,12 +248,13 @@ const held=new Promise(resolve=>{unblock=resolve;});
  let p=await open();
  const [receipt,hard]=await p.evaluate(()=>[JungleRanking.start('normal',''),JungleRanking.start('hard','')]);
  await until(async()=>calls,c=>c.length===2);
+ if(scenario==='LocalStorage writes refused')await until(()=>fallbackRows(p),rows=>rows.some(x=>x.mode==='normal'&&x.due===start+600000)&&rows.some(x=>x.run?.p_run_id===receipt.p_run_id&&x.createdAt===start));
  await new Promise(r=>setTimeout(r,220));await p.close();
  now=start+65000;const [left,right]=await Promise.all([open(),open()]);
  await new Promise(r=>setTimeout(r,220));
  assert.equal(calls.filter(x=>x.p_mode==='normal').length,1,'65000 ms reopen must not replay a held record');
  assert.equal(calls.filter(x=>x.p_mode==='hard').length,1);
- assert.equal(await left.evaluate(k=>Number(localStorage.getItem(k)),localHold),start+600000);
+ if(scenario!=='LocalStorage writes refused')assert.equal(await left.evaluate(k=>Number(localStorage.getItem(k)),localHold),start+600000);
  const key='jungle_gym_tag_ranking_pending_v1:'+receipt.p_run_id+':start';
  if(scenario==='stale LocalStorage read')await right.evaluate(key=>{
   const old=Storage.prototype.getItem;
@@ -262,6 +275,7 @@ const held=new Promise(resolve=>{unblock=resolve;});
   await until(async()=>calls,v=>v.length>=4);
  }
  await live[0].waitForFunction(k=>localStorage.getItem(k)===null,key);
+ if(scenario==='LocalStorage writes refused')await until(()=>fallbackRows(live[0]),rows=>rows.every(x=>x.run?.p_run_id!==receipt.p_run_id));
  await Promise.all(live.map(p=>wake(p,start+650000)));
  await new Promise(r=>setTimeout(r,120));
  assert.equal(calls.length,closeWriter?4:3,'two tabs do not replay an acknowledged pending start');
