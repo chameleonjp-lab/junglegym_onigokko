@@ -92,10 +92,10 @@
   }
 
   function scheduleLegacyRetry() {
-    clearTimeout(legacyTimer);
+    globalThis.clearTimeout?.(legacyTimer);
     const now=Date.now();
     const times=[...pending.values()].map(entry=>legacyHold(entry?.run?.p_mode)).filter(due=>due>now);
-    if (times.length && navigator.onLine!==false) {
+    if (times.length && globalThis.navigator?.onLine!==false && typeof globalThis.setTimeout==='function') {
       legacyTimer=setTimeout(()=>void retryPending(),Math.min(...times)-now);
     }
   }
@@ -148,7 +148,7 @@
     }
     const work = async () => {
       const mode=entry.run?.p_mode;
-      if (persistedLegacy.has(key) && await legacyAck(key,mode)) {
+      if (globalThis.indexedDB && persistedLegacy.has(key) && await legacyAck(key,mode)) {
         pending.delete(key);persistedLegacy.delete(key);
         try { localStorage.removeItem(key); } catch { /* Already accepted. */ }
         return true;
@@ -170,7 +170,7 @@
             throw new Error('Result rejected');
           }
         }
-        if (persistedLegacy.has(key)) await legacyAck(key,mode,true);
+        if (globalThis.indexedDB && persistedLegacy.has(key)) await legacyAck(key,mode,true);
         pending.delete(key);
         persistedLegacy.delete(key);
         try { localStorage.removeItem(key); } catch (error) {}
@@ -186,9 +186,9 @@
         return false;
       }
     };
-    const task=Promise.resolve().then(()=>navigator.locks?.request
-      ? navigator.locks.request(key, work)
-      : work()).catch(()=>false).finally(()=>sending.delete(key));
+    const locks=globalThis.navigator?.locks;
+    const task=(locks?.request ? locks.request(key, work) : work())
+      .catch(()=>false).finally(()=>sending.delete(key));
     sending.set(key, task);
     return task;
   }
@@ -202,7 +202,7 @@
   }
 
   async function retryPending() {
-    if (navigator.onLine===false) return;
+    if (globalThis.navigator?.onLine===false) return;
     for (const key of pending.keys()) await send(key);
     scheduleLegacyRetry();
   }
