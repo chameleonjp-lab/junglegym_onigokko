@@ -5,12 +5,15 @@
   const publicKey = 'sb_publishable_drzcy0v97knU6FgjqSgBHw_0A9XPdFM';
   const playerKeyName = 'jungle_gym_tag_ranking_player_v1';
   const outboxPrefix = 'jungle_gym_tag_ranking_pending_v1:';
+  const legacyHoldPrefix = 'jungle_gym_tag_legacy_hold_v1:';
   const batchEnabled = false; // Enable new ingress only after verified server staging.
   const batchDiagnosticsEnabled = false; // Requires the verified diagnostics receiver.
   const batchPrefix = 'jungle_gym_tag_batch_v2:';
   const batchUsed = batchPrefix+'used';
   const modes = ['normal','hard','oni_hard'];
   const retryDue = new Map();
+  const legacyHolds = new Map();
+  let legacyTimer;
   const batches = new Map();
   const memory = new Map();
   const uuid = () => crypto.randomUUID();
@@ -18,6 +21,7 @@
   let nextModeProbeAt = 0;
   const report = () => window.dispatchEvent(new Event('junglegym-start-batch-warning'));
   const pending = new Map();
+  const persistedLegacy = new Set();
   const sending = new Map();
   let playerKey;
 
@@ -26,7 +30,10 @@
     for (let index = 0; index < localStorage.length; index++) {
       const key = localStorage.key(index);
       if (!key?.startsWith(outboxPrefix)) continue;
-      try { pending.set(key, JSON.parse(localStorage.getItem(key))); } catch (error) {}
+      try {
+        const entry=JSON.parse(localStorage.getItem(key));
+        if (entry?.run) {pending.set(key,entry);persistedLegacy.add(key);}
+      } catch (error) {}
     }
   } catch (error) {}
 
@@ -53,11 +60,12 @@
         body: JSON.stringify(args),
         signal: native ?? controller?.signal,
       });
-      if (name === 'junglegym_start_batch_v1' && (response.status===429 || response.status===503)) {
+      if ((name === 'junglegym_start_batch_v1' || name === 'junglegym_start_v1') && (response.status===429 || response.status===503)) {
         const delay = overloadDelay(response.headers.get('Retry-After'));
         if (delay !== undefined) {
           void response.body?.cancel().catch(()=>{});
-          return {status:'retry',retry_after_seconds:delay};
+          if (name === 'junglegym_start_batch_v1') return {status:'retry',retry_after_seconds:delay};
+          throw Object.assign(new Error('Legacy start temporarily deferred'), {retryAt:Date.now()+delay*1000});
         }
       }
       if (!response.ok) throw new Error('Ranking request failed');
@@ -71,11 +79,42 @@
     return outboxPrefix + run.p_run_id + (ending ? ':finish' : ':start');
   }
 
+  function legacyHold(mode) {
+    if (!modes.includes(mode)) return 0;
+    let disk = 0;
+    try {
+      const value = Number(localStorage.getItem(legacyHoldPrefix+mode));
+      if (Number.isSafeInteger(value) && value >= 0) disk = value;
+    } catch { /* In this tab the receipt remains subject to the local hold. */ }
+    return Math.max(disk, legacyHolds.get(mode) ?? 0);
+  }
+
+  function scheduleLegacyRetry() {
+    clearTimeout(legacyTimer);
+    const now=Date.now();
+    const times=[...pending.values()].map(entry=>legacyHold(entry?.run?.p_mode)).filter(due=>due>now);
+    if (times.length && navigator.onLine!==false) {
+      legacyTimer=setTimeout(()=>void retryPending(),Math.min(...times)-now);
+    }
+  }
+
   function send(key) {
     if (sending.has(key)) return sending.get(key);
     const entry = pending.get(key);
     if (!entry) return Promise.resolve(true);
-    const task = (async () => {
+    if (legacyHold(entry.run?.p_mode)>Date.now()) {
+      scheduleLegacyRetry();
+      return Promise.resolve(false);
+    }
+    const work = async () => {
+      // Recheck after acquiring the per-record browser lock. Another tab may
+      // already have acknowledged this persisted copy or installed a delay.
+      if (persistedLegacy.has(key)) {
+        try {
+          if (localStorage.getItem(key)===null) {pending.delete(key);persistedLegacy.delete(key);return true;}
+        } catch { /* Keep the exact already-held receipt if storage cannot be read. */ }
+      }
+      if (legacyHold(entry.run?.p_mode)>Date.now()) {scheduleLegacyRetry();return false;}
       try {
         const { run, score } = entry;
         if (await request('junglegym_start_v1', run) !== true) throw new Error('Start rejected');
@@ -86,14 +125,23 @@
           }
         }
         pending.delete(key);
+        persistedLegacy.delete(key);
         try { localStorage.removeItem(key); } catch (error) {}
         return true;
       } catch (error) {
+        const mode=entry.run?.p_mode;
+        if (modes.includes(mode) && Number.isSafeInteger(error?.retryAt) && error.retryAt>Date.now()) {
+          const due=Math.max(legacyHold(mode),error.retryAt);
+          legacyHolds.set(mode,due);
+          try { localStorage.setItem(legacyHoldPrefix+mode,String(due)); } catch { /* Preserve this tab’s deadline. */ }
+          scheduleLegacyRetry();
+        }
         return false;
-      } finally {
-        sending.delete(key);
       }
-    })();
+    };
+    const task=Promise.resolve().then(()=>navigator.locks?.request
+      ? navigator.locks.request(key, {ifAvailable:true}, lock=>lock ? work() : false)
+      : work()).catch(()=>false).finally(()=>sending.delete(key));
     sending.set(key, task);
     return task;
   }
@@ -102,12 +150,14 @@
     const key = runKey(run, score !== undefined);
     const entry = { run, score };
     pending.set(key, entry);
-    try { localStorage.setItem(key, JSON.stringify(entry)); } catch (error) {}
+    try { localStorage.setItem(key, JSON.stringify(entry)); persistedLegacy.add(key); } catch (error) {}
     return send(key);
   }
 
   async function retryPending() {
+    if (navigator.onLine===false) return;
     for (const key of pending.keys()) await send(key);
+    scheduleLegacyRetry();
   }
   window.addEventListener('online', retryPending);
   window.addEventListener('pageshow', retryPending);
