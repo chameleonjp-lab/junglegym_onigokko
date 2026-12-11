@@ -14,6 +14,8 @@
   const retryDue = new Map();
   const legacyHolds = new Map();
   let legacyTimer;
+  let legacyAckDb;
+  const legacyAckLimit = 256;
   const batches = new Map();
   const memory = new Map();
   const uuid = () => crypto.randomUUID();
@@ -98,6 +100,44 @@
     }
   }
 
+  // A second process may briefly see the old LocalStorage value even after
+  // the browser lock is free. Consult committed ACKs for recovered receipts.
+  function legacyAck(key, mode, write = false) {
+    if (!globalThis.indexedDB || !modes.includes(mode)) return Promise.resolve(false);
+    legacyAckDb ??= new Promise(resolve => {
+      try {
+        const req = indexedDB.open('jungle_gym_tag_legacy_accepted_v1', 1);
+        let blocked = false;
+        req.onupgradeneeded = () => req.result.createObjectStore('accepted');
+        req.onblocked = () => { blocked = true; resolve(null); };
+        req.onerror = () => resolve(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          if (blocked) { db.close(); return; }
+          db.onversionchange = () => { db.close(); legacyAckDb = undefined; };
+          resolve(db);
+        };
+      } catch { resolve(null); }
+    });
+    return legacyAckDb.then(db => {
+      if (!db) return false;
+      return new Promise(resolve => {
+        try {
+          const tx = db.transaction('accepted', write ? 'readwrite' : 'readonly');
+          const store = tx.objectStore('accepted'), req = store.get(mode);
+          let exists = false;
+          req.onsuccess = () => {
+            const recent = Array.isArray(req.result) ? req.result : [];
+            exists = recent.includes(key);
+            if (write && !exists) store.put([...recent.slice(1 - legacyAckLimit),key],mode);
+          };
+          tx.oncomplete = () => resolve(write || exists);
+          tx.onabort = tx.onerror = () => resolve(false);
+        } catch { resolve(false); }
+      });
+    });
+  }
+
   function send(key) {
     if (sending.has(key)) return sending.get(key);
     const entry = pending.get(key);
@@ -107,6 +147,12 @@
       return Promise.resolve(false);
     }
     const work = async () => {
+      const mode=entry.run?.p_mode;
+      if (persistedLegacy.has(key) && await legacyAck(key,mode)) {
+        pending.delete(key);persistedLegacy.delete(key);
+        try { localStorage.removeItem(key); } catch { /* Already accepted. */ }
+        return true;
+      }
       // Recheck after acquiring the per-record browser lock. Another tab may
       // already have acknowledged this persisted copy or installed a delay.
       if (persistedLegacy.has(key)) {
@@ -124,6 +170,7 @@
             throw new Error('Result rejected');
           }
         }
+        if (persistedLegacy.has(key)) await legacyAck(key,mode,true);
         pending.delete(key);
         persistedLegacy.delete(key);
         try { localStorage.removeItem(key); } catch (error) {}
@@ -140,7 +187,7 @@
       }
     };
     const task=Promise.resolve().then(()=>navigator.locks?.request
-      ? navigator.locks.request(key, {ifAvailable:true}, lock=>lock ? work() : false)
+      ? navigator.locks.request(key, work)
       : work()).catch(()=>false).finally(()=>sending.delete(key));
     sending.set(key, task);
     return task;
