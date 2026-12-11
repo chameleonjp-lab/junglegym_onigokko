@@ -3,7 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 const engines=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const engine=process.argv[2]||'chromium';
-const reader=await readFile(new URL('../../assets/js/ranking.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../../assets/js/ranking.js',import.meta.url),'utf8');
+const isolatedRpc='https://jungle-rpc.test';
+const reader=source.replace(/https:\/\/[a-z0-9]+\.supabase\.co/g,isolatedRpc);
+assert.ok(reader!==source && !reader.includes('.supabase.co'));
 const outbox=await readFile(new URL('../../assets/js/start-receipt-outbox.js',import.meta.url),'utf8');
 const staged=reader.replace('const batchEnabled = false;', 'const batchEnabled = true;');
 assert.notEqual(staged,reader);
@@ -37,7 +40,7 @@ async function setup(ctx,time){
    if(u.pathname==='/outbox.js')return r.fulfill({contentType:'text/javascript',body:outbox});
    return r.fulfill({contentType:'text/html',body:'<script src="/outbox.js"></script><script src="/ranking.js"></script>'});
   }
-  if(u.pathname.endsWith('/junglegym_start_batch_v1')){
+  if(u.origin===isolatedRpc && u.pathname.endsWith('/junglegym_start_batch_v1')){
    const body=r.request().postDataJSON();
    packets.push(body);
    await permitReceipt;
@@ -157,7 +160,7 @@ try{
    if(u.pathname==='/outbox.js')return r.fulfill({contentType:'text/javascript',body:outbox});
    return r.fulfill({contentType:'text/html',body:'<script src="/outbox.js"></script><script src="/ranking.js"></script>'});
   }
-  if(u.pathname.endsWith('/junglegym_start_batch_v1')){
+  if(u.origin===isolatedRpc && u.pathname.endsWith('/junglegym_start_batch_v1')){
    const headers={'access-control-allow-origin':origin,'access-control-allow-methods':'POST,OPTIONS',
     'access-control-allow-headers':'apikey,content-type','access-control-expose-headers':'Retry-After'};
    if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
@@ -203,4 +206,46 @@ try{
  await congestion.close();
  console.log(engine+': 429 seconds and 503 date survive OFF/reopen in two tabs and JST midnight; the unaffected mode is not blocked.');
  console.log(engine+': OFF recovers all three modes without their LocalStorage markers, preserving JST date and ID.');
+ {
+const base='https://jungle-legacy.test',rpc='https://jungle-rpc.test';
+const start=Date.parse('2026-12-10T14:59:59Z');
+const localHold='jungle_gym_tag_legacy_hold_v1:normal';
+let now=start,calls=[];
+ const ctx=await browser.newContext({serviceWorkers:'block'});
+ const cors={'access-control-allow-origin':base,'access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'apikey,content-type','access-control-expose-headers':'retry-after'};
+ await ctx.route('**/*',async route=>{
+  const u=new URL(route.request().url());
+  if(u.origin===base && u.pathname==='/')return route.fulfill({contentType:'text/html',body:`<script>Date.now=()=>window.testTime??${now};</script><script src="/ranking.js"></script>`});
+  if(u.origin===base && u.pathname==='/ranking.js')return route.fulfill({contentType:'text/javascript',body:reader});
+  if(u.origin!==rpc||!u.pathname.endsWith('/junglegym_start_v1'))return route.abort();
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  const payload=route.request().postDataJSON();calls.push(payload);
+  if(payload.p_mode==='normal'&&calls.filter(x=>x.p_mode==='normal').length===1)return route.fulfill({status:503,headers:{...cors,'retry-after':'600'},body:'mock overload'});
+  return route.fulfill({headers:cors,json:true});
+ });
+ async function open(){const p=await ctx.newPage();await p.goto(base);await p.waitForFunction(()=>window.JungleRanking);return p;}
+ async function until(read,accept){for(let i=0;i<40;i++){const v=await read();if(accept(v))return v;await new Promise(r=>setTimeout(r,50));}throw Error('expected test state was not observed');}
+ let p=await open();
+ const [receipt,hard]=await p.evaluate(()=>[JungleRanking.start('normal',''),JungleRanking.start('hard','')]);
+ await until(async()=>calls,c=>c.length===2);
+ await new Promise(r=>setTimeout(r,220));await p.close();
+ now=start+65000;const [left,right]=await Promise.all([open(),open()]);
+ await new Promise(r=>setTimeout(r,220));
+ assert.equal(calls.filter(x=>x.p_mode==='normal').length,1,'65000 ms reopen must not replay a held record');
+ assert.equal(calls.filter(x=>x.p_mode==='hard').length,1);
+ assert.equal(await left.evaluate(k=>Number(localStorage.getItem(k)),localHold),start+600000);
+ const wake=(p,t)=>p.evaluate(t=>{window.testTime=t;window.dispatchEvent(new Event('online'));},t);
+ await Promise.all([wake(left,start+599999),wake(right,start+599999)]);
+ await new Promise(r=>setTimeout(r,100));assert.equal(calls.length,2);
+ await Promise.all([wake(left,start+600001),wake(right,start+600001)]);
+ await until(async()=>calls,v=>v.length>=3);
+ const key='jungle_gym_tag_ranking_pending_v1:'+receipt.p_run_id+':start';
+ await left.waitForFunction(k=>localStorage.getItem(k)===null,key);
+ await Promise.all([wake(left,start+650000),wake(right,start+650000)]);
+ await new Promise(r=>setTimeout(r,120));
+ assert.equal(calls.length,3,'two tabs do not replay an acknowledged pending start');
+ assert.deepEqual(calls.filter(x=>x.p_mode==='normal'),[receipt,receipt]);
+ assert.deepEqual(calls.filter(x=>x.p_mode==='hard'),[hard]);
+ console.log('PASS 600s wait, separate mode, original ID, concurrent reopen, no replay after acknowledgement');
+ }
 }finally{releaseReceipts();await browser.close();}
