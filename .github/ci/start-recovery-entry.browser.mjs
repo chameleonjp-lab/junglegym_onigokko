@@ -291,6 +291,12 @@ const held=new Promise(resolve=>{unblock=resolve;});
   window.offline=true;
   window.denyDB=true;
   window.current=at;
+  window.storageProbes=[];
+  const timeout=window.setTimeout.bind(window);
+  window.setTimeout=(run,ms,...args)=>{
+   if(ms===30000){storageProbes.push(run);return -storageProbes.length;}
+   return timeout(run,ms,...args);
+  };
   Object.defineProperty(window,'indexedDB',{configurable:true,get(){
    if(window.denyDB)throw new DOMException('initial storage denial','SecurityError');
    return store;
@@ -319,7 +325,13 @@ const held=new Promise(resolve=>{unblock=resolve;});
  const coldRun=await cold.evaluate(()=>JungleRanking.start('hard',''));
  assert.ok(coldRun?.p_run_id);
  assert.deepEqual(coldCalls,[]);
- await cold.evaluate(()=>{denyDB=false;current+=30001;dispatchEvent(new Event('pageshow'));});
+ const timerCount=await cold.evaluate(async()=>{
+   dispatchEvent(new Event('pageshow'));dispatchEvent(new Event('pageshow'));
+   await new Promise(resolve=>setTimeout(resolve,0));
+   return storageProbes.length;
+ });
+ assert.equal(timerCount,1,'repeated lifecycle events cannot stack storage retries');
+ await cold.evaluate(()=>{denyDB=false;current+=30001;storageProbes.shift()();});
  const readCold=page=>page.evaluate(()=>new Promise((resolve,reject)=>{
    const req=indexedDB.open('jungle_gym_tag_legacy_fallback_v1');
    req.onupgradeneeded=()=>req.transaction.abort();req.onerror=()=>reject(req.error);
