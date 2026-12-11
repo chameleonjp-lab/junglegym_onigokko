@@ -20,6 +20,7 @@ async function until(check,message){for(let i=0;i<100;i++){const v=await check()
 async function setup(ctx,time){
  await ctx.addInitScript(({time,prefix})=>{
    window.fixtureNow=time+(location.search.includes('restore')?180000:0);
+   Object.defineProperty(AbortSignal,"timeout",{configurable:true,value:undefined});
    Date.now=()=>fixtureNow;
    const old=Storage.prototype.setItem;
    Storage.prototype.setItem=function(key,val){
@@ -96,5 +97,107 @@ try{
  await new Promise(r=>setTimeout(r,150));
  assert.deepEqual(await idle.evaluate(()=>indexedDB.databases()),[]);
  assert.equal(packets.length,3,'empty or accepted queues must not send');
+ // Exercise the adapter's old entry with its actual fetch API and a controlled response.
+ const compat=await browser.newContext({serviceWorkers:'block'});
+ await compat.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.origin!==origin)return r.abort('blockedbyclient');
+  if(u.pathname==='/ranking.js')return r.fulfill({contentType:'text/javascript',body:reader});
+  return r.fulfill({contentType:'text/html',body:'<script src="/ranking.js"></script>'});
+ });
+ await compat.addInitScript(()=>{
+  Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:undefined});
+  let fired=0;
+  const nativeTimer=window.setTimeout;
+  window.setTimeout=(fn,delay,...args)=>delay===8000
+   ? nativeTimer(()=>{fired++;fn(...args);},250) : nativeTimer(fn,delay,...args);
+  window.deadlines=()=>fired;
+  window.oldRequests=[];
+  window.fetch=async (input, init)=>{
+   if(!String(input).endsWith('/junglegym_start_v1'))throw Error('unplanned request');
+   if(!init?.signal)throw Error('missing deadline');
+   window.oldRequests.push(JSON.parse(init.body));
+   if(location.search==='?headers')return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
+   if(location.search==='?body')return new Response(new ReadableStream({
+    start(stream){init.signal.addEventListener('abort',()=>stream.error(init.signal.reason),{once:true});}
+   }));
+   return Response.json(true);
+  };
+ });
+ const slow=await compat.newPage();
+ await slow.goto(origin+'/?headers');
+ const original=await slow.evaluate(()=>JungleRanking.start('normal',''));
+ const pendingKey='jungle_gym_tag_ranking_pending_v1:'+original.p_run_id+':start';
+ await slow.waitForFunction(()=>deadlines()===1);
+ assert.deepEqual(await slow.evaluate(()=>oldRequests),[original]);
+ assert.ok(await slow.evaluate(k=>localStorage.getItem(k),pendingKey));
+ await slow.goto(origin+'/?body');
+ await slow.waitForFunction(()=>deadlines()===1);
+ assert.deepEqual(await slow.evaluate(()=>oldRequests),[original]);
+ assert.ok(await slow.evaluate(k=>localStorage.getItem(k),pendingKey));
+ await slow.goto(origin+'/?ready');
+ await slow.waitForFunction(k=>localStorage.getItem(k)===null,pendingKey);
+ assert.deepEqual(await slow.evaluate(()=>oldRequests),[original]);
+ await new Promise(r=>setTimeout(r,300));
+ assert.equal(await slow.evaluate(()=>deadlines()),0);
+ await compat.close();
+ console.log(engine+': fallback cancels stalled old start headers and body, preserves the same ID and clears its timer on ACK.');
+ const congestion=await browser.newContext({serviceWorkers:'block'});
+ let stagedNew=true;
+ const sends=[];
+ await congestion.addInitScript(at=>{
+  window.fixtureNow=at;Date.now=()=>fixtureNow;Math.random=()=>0.5;
+  const nativeInterval=window.setInterval;
+  window.setInterval=(fn,delay,...args)=>delay===5000?0:nativeInterval(fn,delay,...args);
+ },at);
+ await congestion.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.origin===origin){
+   if(u.pathname==='/ranking.js')return r.fulfill({contentType:'text/javascript',body:stagedNew?staged:reader});
+   if(u.pathname==='/outbox.js')return r.fulfill({contentType:'text/javascript',body:outbox});
+   return r.fulfill({contentType:'text/html',body:'<script src="/outbox.js"></script><script src="/ranking.js"></script>'});
+  }
+  if(u.pathname.endsWith('/junglegym_start_batch_v1')){
+   const headers={'access-control-allow-origin':origin,'access-control-allow-methods':'POST,OPTIONS',
+    'access-control-allow-headers':'apikey,content-type','access-control-expose-headers':'Retry-After'};
+   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
+   const body=r.request().postDataJSON();
+   sends.push(body);
+   const count=sends.filter(p=>p.p_mode===body.p_mode).length;
+   if(count===1&&body.p_mode==='normal')return r.fulfill({status:429,headers:{...headers,'Retry-After':'600'},body:'busy'});
+   if(count===1&&body.p_mode==='hard')return r.fulfill({status:503,headers:{...headers,
+    'Retry-After':new Date(at+660000+999).toUTCString()},body:'busy'});
+   return r.fulfill({headers,json:{status:'accepted',accepted_through:body.p_from+body.p_run_ids.length-1}});
+  }
+  return r.abort('blockedbyclient');
+ });
+ const startAll=await congestion.newPage();
+ await startAll.goto(origin+'/');
+ await startAll.evaluate(modes=>modes.forEach(mode=>JungleRanking.start(mode,'')),modes);
+ for(const mode of modes)await until(async()=>{await startAll.evaluate(()=>dispatchEvent(new Event('online')));return (await state(startAll,mode).catch(()=>null))?.last===1;},'start queue persists '+mode);
+ const wake=(p,time)=>p.evaluate(t=>{fixtureNow=t;dispatchEvent(new Event('online'));},time);
+ await wake(startAll,at+60000);
+ await until(()=>sends.length===3,'each starting mode sends once');
+ await until(async()=>(await state(startAll,'oni_hard')).ack===1&&
+  (await state(startAll,'normal')).failures===1&&(await state(startAll,'hard')).failures===1,'unaffected mode accepted; overloaded modes wait');
+ await startAll.evaluate(()=>Object.defineProperty(navigator,'onLine',{value:false,configurable:true}));
+ await startAll.close();
+ stagedNew=false;
+ const again=await congestion.newPage();
+ await again.goto(origin+'/');
+ await wake(again,at+659999);
+ await new Promise(r=>setTimeout(r,150));
+ assert.equal(sends.length,3);
+ await wake(again,at+660000);
+ await until(()=>sends.length===5,'only the two overloaded modes resume at expiry');
+ for(const mode of ['normal','hard']){
+  const retry=sends.filter(p=>p.p_mode===mode);
+  assert.deepEqual(retry[0],retry[1]);
+  assert.equal(retry[1].p_days[0],'2026-12-10');
+  await until(async()=>(await state(again,mode)).ack===1,'retry accepted '+mode);
+ }
+ assert.equal(sends.filter(p=>p.p_mode==='oni_hard').length,1);
+ await congestion.close();
+ console.log(engine+': 429 seconds and 503 date survive OFF/reopen and JST midnight; the unaffected mode is not blocked.');
  console.log(engine+': OFF recovers all three modes without their LocalStorage markers, preserving JST date and ID.');
 }finally{releaseReceipts();await browser.close();}
