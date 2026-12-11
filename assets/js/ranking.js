@@ -24,6 +24,13 @@
   const report = () => window.dispatchEvent(new Event('junglegym-start-batch-warning'));
   const pending = new Map();
   const persistedLegacy = new Set();
+  const fallbackLegacy = new Set();
+  const storingLegacy = new Map();
+  let fallbackStorage;
+  let fallbackOpening;
+  let fallbackCreating=false;
+  const legacyStartTimes=new WeakMap();
+  const fallbackName='jungle_gym_tag_legacy_fallback_v1';
   const sending = new Map();
   let playerKey;
 
@@ -138,6 +145,90 @@
     });
   }
 
+  function fallbackDb(create) {
+    if (!globalThis.indexedDB) return Promise.resolve(null);
+    if(fallbackStorage) return fallbackStorage;
+    if(fallbackOpening) return create&&!fallbackCreating?fallbackOpening.then(db=>db??fallbackDb(true)):fallbackOpening;
+    fallbackCreating=create;
+    fallbackOpening=new Promise(resolve=>{
+      try {
+        const req=globalThis.indexedDB.open(fallbackName);
+        let blocked=false;
+        req.onupgradeneeded=()=>{if(create)req.result.createObjectStore('outbox');else req.transaction.abort();};
+        req.onblocked=()=>{blocked=true;resolve(null);};
+        req.onerror=()=>resolve(null);
+        req.onsuccess=()=>{
+          const db=req.result;
+          if(blocked||!db.objectStoreNames.contains('outbox')) {db.close();resolve(null);return;}
+          db.onversionchange=()=>{db.close();fallbackStorage=undefined;};
+          fallbackStorage=Promise.resolve(db);
+          resolve(db);
+        };
+      } catch {resolve(null);}
+    }).finally(()=>{fallbackOpening=undefined;});
+    return fallbackOpening;
+  }
+  async function fallbackTx(mode,create,work) {
+    const db=await fallbackDb(create);
+    if(!db)return undefined;
+    return new Promise(resolve=>{
+      try {
+        const tx=db.transaction('outbox',mode);
+        let value;
+        work(tx.objectStore('outbox'),v=>{value=v;});
+        tx.oncomplete=()=>resolve(value);
+        tx.onabort=tx.onerror=()=>resolve(undefined);
+      } catch {resolve(undefined);}
+    });
+  }
+  function reserveLegacy(key,row) {
+    return fallbackTx('readwrite',true,(store,done)=>{
+      const id='receipt:'+key;
+      const q=store.get(id);
+      q.onsuccess=()=>{
+        const prior=q.result;
+        if(!prior)store.add(row,id);
+        done(!prior || (prior.createdAt===row.createdAt && prior.score===row.score &&
+          ['p_run_id','p_player_key','p_display_name','p_mode'].every(k=>prior.run?.[k]===row.run[k])));
+      };
+    });
+  }
+  function fallbackHold(mode,due) {
+    return fallbackTx('readwrite',true,store=>{
+      const id='hold:'+mode,q=store.get(id);
+      q.onsuccess=()=>store.put({mode,due:Math.max(q.result?.due??0,due)},id);
+    });
+  }
+  async function readFallback() {
+    const entries=await fallbackTx('readonly',false,(store,done)=>{
+      const q=store.getAll();q.onsuccess=()=>done(q.result);
+    });
+    if(!Array.isArray(entries))return;
+    for(const item of entries){
+      if(modes.includes(item?.mode)&&Number.isSafeInteger(item.due)){
+        legacyHolds.set(item.mode,Math.max(legacyHold(item.mode),item.due));
+        continue;
+      }
+      if(!item?.run||!modes.includes(item.run.p_mode)||typeof item.run.p_run_id!=='string'||
+        typeof item.run.p_player_key!=='string'||!Number.isSafeInteger(item.createdAt))continue;
+      const key=runKey(item.run,item.score!==undefined);
+      fallbackLegacy.add(key);
+      if(!pending.has(key))pending.set(key,item);
+    }
+  }
+  function readDurableHold(mode){
+    return fallbackTx('readonly',false,(store,done)=>{
+      const req=store.get('hold:'+mode);
+      req.onsuccess=()=>done(req.result?.due);
+    });
+  }
+  function fallbackRow(key,remove=false){
+    return fallbackTx(remove?'readwrite':'readonly',false,(store,done)=>{
+      const req=remove?store.delete('receipt:'+key):store.get('receipt:'+key);
+      req.onsuccess=()=>done(remove?true:req.result??null);
+    });
+  }
+
   function send(key) {
     if (sending.has(key)) return sending.get(key);
     const entry = pending.get(key);
@@ -148,8 +239,16 @@
     }
     const work = async () => {
       const mode=entry.run?.p_mode;
-      if (globalThis.indexedDB && persistedLegacy.has(key) && await legacyAck(key,mode)) {
+      const saving=storingLegacy.get(key);
+      if(saving)await saving;
+      if(fallbackLegacy.has(key)) {
+        if(await fallbackRow(key)===null){pending.delete(key);fallbackLegacy.delete(key);return true;}
+        const due=await readDurableHold(mode);
+        if(Number.isSafeInteger(due))legacyHolds.set(mode,Math.max(legacyHold(mode),due));
+      }
+      if (globalThis.indexedDB && (persistedLegacy.has(key)||fallbackLegacy.has(key)) && await legacyAck(key,mode)) {
         pending.delete(key);persistedLegacy.delete(key);
+        if(fallbackLegacy.delete(key))await fallbackRow(key,true);
         try { localStorage.removeItem(key); } catch { /* Already accepted. */ }
         return true;
       }
@@ -170,7 +269,8 @@
             throw new Error('Result rejected');
           }
         }
-        if (globalThis.indexedDB && persistedLegacy.has(key)) await legacyAck(key,mode,true);
+        if (globalThis.indexedDB && (persistedLegacy.has(key)||fallbackLegacy.has(key))) await legacyAck(key,mode,true);
+        if(fallbackLegacy.delete(key))await fallbackRow(key,true);
         pending.delete(key);
         persistedLegacy.delete(key);
         try { localStorage.removeItem(key); } catch (error) {}
@@ -180,7 +280,8 @@
         if (modes.includes(mode) && Number.isSafeInteger(error?.retryAt) && error.retryAt>Date.now()) {
           const due=Math.max(legacyHold(mode),error.retryAt);
           legacyHolds.set(mode,due);
-          try { localStorage.setItem(legacyHoldPrefix+mode,String(due)); } catch { /* Preserve this tab’s deadline. */ }
+          try { localStorage.setItem(legacyHoldPrefix+mode,String(due)); }
+          catch { if(globalThis.indexedDB)await fallbackHold(mode,due); }
           scheduleLegacyRetry();
         }
         return false;
@@ -195,14 +296,21 @@
 
   function enqueue(run, score) {
     const key = runKey(run, score !== undefined);
-    const entry = { run, score };
+    const entry = { run, score, createdAt:legacyStartTimes.get(run)??Date.now() };
     pending.set(key, entry);
-    try { localStorage.setItem(key, JSON.stringify(entry)); persistedLegacy.add(key); } catch (error) {}
+    try { localStorage.setItem(key, JSON.stringify(entry)); persistedLegacy.add(key); }
+    catch {
+      if(globalThis.indexedDB) {
+        const stage=reserveLegacy(key,entry).then(ok=>{if(ok)fallbackLegacy.add(key);else report();}).finally(()=>storingLegacy.delete(key));
+        storingLegacy.set(key,stage);
+      }
+    }
     return send(key);
   }
 
   async function retryPending() {
     if (globalThis.navigator?.onLine===false) return;
+    if(globalThis.indexedDB)await readFallback();
     for (const key of pending.keys()) await send(key);
     scheduleLegacyRetry();
   }
@@ -346,6 +454,7 @@
         void pump();
         return routed;
       }
+      legacyStartTimes.set(run,Date.now());
       enqueue(run);
       return run;
     },
