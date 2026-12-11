@@ -16,10 +16,10 @@ const element=(tag='')=>({tag,textContent:'',hidden:false,children:[],applyHTML:
 const rankingList=element(), rankingRetry=element(), rankingStatus=element();
 const state={phase:'result',rankingResult:null};
 const window={addEventListener(k,l){events[k]=l}};
-const doc={createElement:tag=>element(tag)};
+const doc={createElement:tag=>element(tag),addEventListener(k,l){events[k]=l},hidden:false};
 const sketch='<strong>fixture only</strong>';
 const ctx=vm.createContext({window,document:doc,state,rankingList,rankingRetry,rankingStatus,t:k=>k,
-  localStorage:{get length(){return storage.size},key(i){return [...storage.keys()][i]},getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+  localStorage:{get length(){return storage.size},key(i){return [...storage.keys()][i]},getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   crypto:{randomUUID:makeID}, AbortSignal,
   async fetch(url,opts) {
     const path=new URL(url).pathname.split('/').at(-1);
