@@ -284,4 +284,70 @@ const held=new Promise(resolve=>{unblock=resolve;});
  await ctx.close();
  console.log('PASS 600s wait, independent mode, same ID, at most one sender; '+scenario);
  }
+
+ const denied=await browser.newContext({serviceWorkers:'block'});
+ await denied.addInitScript(({at})=>{
+  const store=window.indexedDB;
+  window.offline=true;
+  window.denyDB=true;
+  window.current=at;
+  window.storageProbes=[];
+  const timeout=window.setTimeout.bind(window);
+  window.setTimeout=(run,ms,...args)=>{
+   if(ms===30000){storageProbes.push(run);return -storageProbes.length;}
+   return timeout(run,ms,...args);
+  };
+  Object.defineProperty(window,'indexedDB',{configurable:true,get(){
+   if(window.denyDB)throw new DOMException('initial storage denial','SecurityError');
+   return store;
+  }});
+  Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>!window.offline});
+  const set=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){
+   if(k.startsWith('jungle_gym_tag_ranking_pending_v1:'))throw new DOMException('write is unavailable','QuotaExceededError');
+   return set.call(this,k,v);
+  };
+  Date.now=()=>window.current;
+ },{at});
+ const coldCalls=[];
+ await denied.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.origin===origin&&u.pathname==='/cold')return r.fulfill({contentType:'text/html',body:'<script src="/ranking.js"></script>'});
+  if(u.origin===origin&&u.pathname==='/ranking.js')return r.fulfill({contentType:'text/javascript',body:reader});
+  if(u.origin!==isolatedRpc||!u.pathname.endsWith('/junglegym_start_v1'))return r.abort('blockedbyclient');
+  const headers={'access-control-allow-origin':origin,'access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'apikey,content-type'};
+  if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
+  coldCalls.push(r.request().postDataJSON());return r.fulfill({json:true,headers});
+ });
+ const cold=await denied.newPage();
+ await cold.goto(origin+'/cold');
+ assert.equal(await cold.evaluate(()=>typeof JungleRanking),'object','IndexedDB getter must not prevent registration at boot');
+ const coldRun=await cold.evaluate(()=>JungleRanking.start('hard',''));
+ assert.ok(coldRun?.p_run_id);
+ assert.deepEqual(coldCalls,[]);
+ const timerCount=await cold.evaluate(async()=>{
+   dispatchEvent(new Event('pageshow'));dispatchEvent(new Event('pageshow'));
+   await new Promise(resolve=>setTimeout(resolve,0));
+   return storageProbes.length;
+ });
+ assert.equal(timerCount,1,'repeated lifecycle events cannot stack storage retries');
+ await cold.evaluate(()=>{denyDB=false;current+=30001;storageProbes.shift()();});
+ const readCold=page=>page.evaluate(()=>new Promise((resolve,reject)=>{
+   const req=indexedDB.open('jungle_gym_tag_legacy_fallback_v1');
+   req.onupgradeneeded=()=>req.transaction.abort();req.onerror=()=>reject(req.error);
+   req.onsuccess=()=>{const db=req.result,tx=db.transaction('outbox'),q=tx.objectStore('outbox').getAll();tx.oncomplete=()=>{db.close();resolve(q.result);};};
+ }));
+ await until(async()=>(await readCold(cold).catch(()=>[])).some(x=>x.run?.p_run_id===coldRun.p_run_id&&x.createdAt===at),
+  'must store original ID and JST date when only storage recovers');
+ assert.deepEqual(coldCalls,[]);
+ await cold.close();
+ const reopen=await denied.newPage();
+ await reopen.goto(origin+'/cold');
+ await reopen.evaluate(()=>{denyDB=false;offline=false;current+=120000;dispatchEvent(new Event('online'));});
+ await until(()=>coldCalls.length===1,'the original receipt is handed off once');
+ assert.deepEqual(coldCalls,[coldRun]);
+ await until(async()=>(await readCold(reopen)).every(x=>x.run?.p_run_id!==coldRun.p_run_id),'accepted receipt is removed');
+ await reopen.evaluate(()=>{dispatchEvent(new Event('online'));dispatchEvent(new Event('pageshow'));});
+ assert.deepEqual(coldCalls,[coldRun]);
+ await denied.close();
 }finally{releaseReceipts();await browser.close();}
