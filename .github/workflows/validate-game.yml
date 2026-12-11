@@ -92,6 +92,7 @@ jobs:
           for engine in chromium webkit; do
             node .github/ci/start-receipt-compat.browser.mjs "$engine"
             node .github/ci/start-recovery-entry.browser.mjs "$engine"
+            node .github/ci/start-primary-close.browser.mjs "$engine"
           done
 
   deploy:

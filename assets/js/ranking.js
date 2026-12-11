@@ -24,6 +24,7 @@
   const report = () => window.dispatchEvent(new Event('junglegym-start-batch-warning'));
   const pending = new Map();
   const persistedLegacy = new Set();
+  const conflictedPrimary = new Set();
   const fallbackLegacy = new Set();
   const storingLegacy = new Map();
   let fallbackStorage;
@@ -248,6 +249,7 @@
     if (sending.has(key)) return sending.get(key);
     const entry = pending.get(key);
     if (!entry) return Promise.resolve(true);
+    if (conflictedPrimary.has(key)) { retryStorageLater(); return Promise.resolve(false); }
     if(storageFactory()===undefined){retryStorageLater();return Promise.resolve(false);}
     if(globalThis.navigator?.onLine===false)return Promise.resolve(false);
     if (legacyHold(entry.run?.p_mode)>Date.now()) {
@@ -334,22 +336,42 @@
     return send(key);
   }
 
+  // Primary recovery is synchronous and independent of the IndexedDB
+  // getter/open. Save only locally queued entries that lack a durable copy.
+  function recoverLegacyPrimary(key, entry) {
+    if (persistedLegacy.has(key)||fallbackLegacy.has(key)) return 'saved';
+    const json=JSON.stringify(entry);
+    try {
+      const prior=localStorage.getItem(key);
+      if (prior!==null&&prior!==json) {
+        conflictedPrimary.add(key);
+        return 'conflict';
+      }
+      if (prior===null) localStorage.setItem(key,json);
+      persistedLegacy.add(key);
+      conflictedPrimary.delete(key);
+      return 'saved';
+    } catch { return 'unavailable'; }
+  }
+  function preservePendingBeforeClose() {
+    for (const [key,entry] of pending) recoverLegacyPrimary(key,entry);
+  }
   async function retryPending() {
+    preservePendingBeforeClose();
     const factory=storageFactory();
     if(factory===undefined){retryStorageLater();return;}
     if(factory)await readFallback();
     for (const [key, entry] of pending) {
-      if(persistedLegacy.has(key)||fallbackLegacy.has(key))continue;
-      try {
-        localStorage.setItem(key,JSON.stringify(entry));persistedLegacy.add(key);
-      } catch {
-        if(!await stageLegacy(key,entry))retryStorageLater();
-      }
+      const primary=recoverLegacyPrimary(key,entry);
+      if(primary==='conflict')retryStorageLater();
+      if(primary==='unavailable'&&!await stageLegacy(key,entry))retryStorageLater();
     }
     if(globalThis.navigator?.onLine===false)return;
     for (const key of pending.keys()) await send(key);
     scheduleLegacyRetry();
   }
+  window.addEventListener('pagehide',preservePendingBeforeClose);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)preservePendingBeforeClose();});
   window.addEventListener('online', retryPending);
   window.addEventListener('pageshow', retryPending);
 
