@@ -13,6 +13,7 @@
   const modes = ['normal','hard','oni_hard'];
   const retryDue = new Map();
   const legacyHolds = new Map();
+  const legacyFailures = new Map();
   let legacyTimer, storageRetryTimer, batchPumpBound=false;
   let legacyAckDb;
   const legacyAckLimit = 256;
@@ -76,6 +77,7 @@
     const controller = !native && typeof AbortController === 'function' ? new AbortController() : null;
     const timer = controller ? setTimeout(()=>controller.abort(),8000) : undefined;
     try {
+      const startV1 = name === 'junglegym_start_v1';
       const response = await fetch(endpoint + name, {
         method: 'POST',
         headers: { apikey: publicKey, 'Content-Type': 'application/json' },
@@ -84,16 +86,21 @@
         redirect: 'error',
         body: JSON.stringify(args),
         signal: native ?? controller?.signal,
+      }).catch(cause => {
+        if(!startV1)throw cause;
+        throw Object.assign(new Error('Legacy start transport failed',{cause}),{retryable:true});
       });
       if ((name === 'junglegym_start_batch_v1' || name === 'junglegym_start_v1') && (response.status===429 || response.status===503)) {
         const delay = overloadDelay(response.headers.get('Retry-After'));
         if (delay !== undefined) {
           void response.body?.cancel().catch(()=>{});
           if (name === 'junglegym_start_batch_v1') return {status:'retry',retry_after_seconds:delay};
-          throw Object.assign(new Error('Legacy start temporarily deferred'), {retryAt:Date.now()+delay*1000});
+          throw Object.assign(new Error('Legacy start temporarily deferred'), {retryable:true,retryAt:Date.now()+delay*1000});
         }
       }
-      if (!response.ok) throw new Error('Ranking request failed');
+      if (!response.ok) throw Object.assign(new Error('Ranking request failed'),{
+        retryable:startV1 && (response.status===408 || response.status===429 || response.status>=500),
+      });
       return await response.json();
     } finally {
       if (timer !== undefined) clearTimeout(timer);
@@ -282,6 +289,7 @@
       try {
         const { run, score } = entry;
         if (await request('junglegym_start_v1', run) !== true) throw new Error('Start rejected');
+        legacyFailures.delete(mode);
         if (score !== undefined) {
           const { p_run_id, p_player_key } = run;
           if (await request('junglegym_finish_v1', { p_run_id, p_player_key, p_score: score }) !== true) {
@@ -296,8 +304,12 @@
         return true;
       } catch (error) {
         const mode=entry.run?.p_mode;
-        if (modes.includes(mode) && Number.isSafeInteger(error?.retryAt) && error.retryAt>Date.now()) {
-          const due=Math.max(legacyHold(mode),error.retryAt);
+        if (modes.includes(mode) && error?.retryable === true) {
+          const failures = Math.min(5,(legacyFailures.get(mode)??0)+1);
+          legacyFailures.set(mode,failures);
+          const delay = Math.min(900_000,60_000*2**(failures-1));
+          const server = Number.isSafeInteger(error.retryAt) ? error.retryAt : 0;
+          const due=Math.max(legacyHold(mode),server,Date.now()+delay);
           legacyHolds.set(mode,due);
           try { localStorage.setItem(legacyHoldPrefix+mode,String(due)); }
           catch { if(storageFactory())await fallbackHold(mode,due); }

@@ -350,4 +350,66 @@ const held=new Promise(resolve=>{unblock=resolve;});
  await reopen.evaluate(()=>{dispatchEvent(new Event('online'));dispatchEvent(new Event('pageshow'));});
  assert.deepEqual(coldCalls,[coldRun]);
  await denied.close();
+
+ // No online/page-show event occurs after two headerless overload responses.
+ // Drive only the retry timer that the original legacy sender must install.
+ for(const status of [503,429]){
+   const ctx=await browser.newContext({serviceWorkers:'block'});
+   try{
+     await ctx.addInitScript(({at,status,rpc})=>{
+       window.clock=at;
+       window.calls=[];
+       window.autoTimers=new Map();
+       let id=-1;
+       Date.now=()=>window.clock;
+       const set=window.setTimeout,clear=window.clearTimeout;
+       window.setTimeout=(cb,delay,...args)=>{
+         if(delay<60000)return set(cb,delay,...args);
+         const key=id--;
+         window.autoTimers.set(key,{due:window.clock+delay,run:()=>cb(...args)});
+         return key;
+       };
+       window.clearTimeout=key=>key<0?window.autoTimers.delete(key):clear(key);
+       window.advance=t=>{
+         window.clock=t;
+         for(const [key,alarm] of [...window.autoTimers]){
+           if(alarm.due>t)continue;
+           window.autoTimers.delete(key);alarm.run();
+         }
+       };
+       const timer=window.setInterval;
+       window.setInterval=(fn,ms,...args)=>ms===5000?0:timer(fn,ms,...args);
+       window.fetch=async(input,init)=>{
+         const url=new URL(input);
+         if(url.origin!==rpc||url.pathname!=='/rest/v1/rpc/junglegym_start_v1')throw Error('unexpected request');
+         const body=JSON.parse(init.body);
+         window.calls.push({at:window.clock,body});
+         return window.calls.length<=2?new Response('busy',{status}):Response.json(true);
+       };
+     },{at,status,rpc:isolatedRpc});
+     await ctx.route('**/*',r=>{
+       const u=new URL(r.request().url());
+       if(u.origin!==origin)return r.abort();
+       if(u.pathname==='/ranking.js')return r.fulfill({contentType:'text/javascript',body:reader});
+       if(u.pathname==='/outbox.js')return r.fulfill({contentType:'text/javascript',body:outbox});
+       return r.fulfill({contentType:'text/html',body:'<script src="/outbox.js"></script><script src="/ranking.js"></script>'});
+     });
+     const page=await ctx.newPage();
+     await page.goto(origin+'/headerless');
+     const run=await page.evaluate(()=>JungleRanking.start('normal',''));
+     const deadlines=p=>p.evaluate(()=>[...window.autoTimers.values()].map(x=>x.due));
+     await until(async()=>(await deadlines(page)).includes(at+60000),'first retry must be scheduled without browser events');
+     await page.evaluate(t=>window.advance(t),at+59999);
+     assert.equal(await page.evaluate(()=>window.calls.length),1);
+     await page.evaluate(t=>window.advance(t),at+60000);
+     await until(async()=>(await deadlines(page)).includes(at+180000),'second transient response doubles the delay');
+     await page.evaluate(t=>window.advance(t),at+179999);
+     assert.equal(await page.evaluate(()=>window.calls.length),2);
+     await page.evaluate(t=>window.advance(t),at+180000);
+     await until(()=>page.evaluate(()=>window.calls.length===3),'third attempt should reach the recovered transport');
+     assert.deepEqual(await page.evaluate(()=>window.calls),[at,at+60000,at+180000].map(time=>({at:time,body:run})));
+     await until(()=>page.evaluate(id=>localStorage.getItem('jungle_gym_tag_ranking_pending_v1:'+id+':start')===null,run.p_run_id),'consume only the acknowledged receipt');
+     console.log(engine+': legacy HTTP '+status+' without Retry-After retries at 60/120s without a lifecycle event');
+   }finally{await ctx.close();}
+ }
 }finally{releaseReceipts();await browser.close();}
