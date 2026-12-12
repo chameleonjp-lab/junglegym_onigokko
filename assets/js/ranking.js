@@ -101,7 +101,10 @@
       if (!response.ok) throw Object.assign(new Error('Ranking request failed'),{
         retryable:startV1 && (response.status===408 || response.status===429 || response.status>=500),
       });
-      return await response.json();
+      return await response.json().catch(cause=>{
+        if(!startV1 || !(native??controller?.signal)?.aborted)throw cause;
+        throw Object.assign(new Error('Legacy start response interrupted',{cause}),{retryable:true});
+      });
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }

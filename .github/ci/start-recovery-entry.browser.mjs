@@ -108,7 +108,9 @@ try{
   if(u.pathname==='/ranking.js')return r.fulfill({contentType:'text/javascript',body:reader});
   return r.fulfill({contentType:'text/html',body:'<script src="/ranking.js"></script>'});
  });
- await compat.addInitScript(()=>{
+ await compat.addInitScript(at=>{
+   const elapsed=location.search==='?headers'?0:location.search==='?body'?60000:120000;
+   Date.now=()=>at+elapsed;
   Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:undefined});
   let fired=0;
   const nativeTimer=window.setTimeout;
@@ -126,7 +128,7 @@ try{
    }));
    return Response.json(true);
   };
- });
+ },at);
  const slow=await compat.newPage();
  await slow.goto(origin+'/?headers');
  const original=await slow.evaluate(()=>JungleRanking.start('normal',''));

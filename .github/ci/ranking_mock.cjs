@@ -8,6 +8,7 @@ assert.ok(start>=0 && end>start);
 const events={};
 const storage = new Map();
 const calls=[], transport=[];
+let now=1796923200000;
 let offline=false, i=1, failBoard=false, boardMode='oni_hard';
 const makeID=()=> '00000000-0000-4000-8000-'+String(i++).padStart(12,'0');
 const element=(tag='')=>({tag,textContent:'',hidden:false,children:[],applyHTML:false,
@@ -20,7 +21,7 @@ const doc={createElement:tag=>element(tag),addEventListener(k,l){events[k]=l},hi
 const sketch='<strong>fixture only</strong>';
 const ctx=vm.createContext({window,document:doc,state,rankingList,rankingRetry,rankingStatus,t:k=>k,
   localStorage:{get length(){return storage.size},key(i){return [...storage.keys()][i]},getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-  crypto:{randomUUID:makeID}, AbortSignal,
+  crypto:{randomUUID:makeID}, AbortSignal, Date:{now:()=>now},
   async fetch(url,opts) {
     const path=new URL(url).pathname.split('/').at(-1);
     transport.push({path,method:opts.method,credentials:opts.credentials,redirect:opts.redirect});
@@ -153,6 +154,9 @@ async function checkReceiptCursor() {
   await new Promise(resolve=>setImmediate(resolve));
   const pending=[...storage.keys()].find(k=>k.endsWith(lost.p_run_id+':start'));assert.ok(pending);
   offline=false;
+  await events.online();
+  assert.equal(calls.filter(([p,b])=>p==='junglegym_start_v1'&&b.p_run_id===lost.p_run_id).length,1,'restored connection does not bypass the retry delay');
+  now+=60000;
   await events.online();
   assert.equal(calls.filter(([p,b])=>p==='junglegym_start_v1'&&b.p_run_id===lost.p_run_id).length,2);
   assert.ok(!storage.has(pending));
