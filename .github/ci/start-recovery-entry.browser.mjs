@@ -181,8 +181,14 @@ try{
  await startAll.evaluate(modes=>modes.forEach(mode=>JungleRanking.start(mode,'')),modes);
  for(const mode of modes)await until(async()=>{await startAll.evaluate(()=>dispatchEvent(new Event('online')));return (await state(startAll,mode).catch(()=>null))?.last===1;},'start queue persists '+mode);
  const wake=(p,time)=>p.evaluate(t=>{fixtureNow=t;dispatchEvent(new Event('online'));},time);
- await wake(startAll,at+60000);
- await until(()=>sends.length===3,'each starting mode sends once');
+ assert.equal(sends.length,0,'batch sends nothing before its due time');
+ // Intervals are disabled in this fixture. Drain the fake lifecycle at the
+ // same deadline: the previous asynchronous pump may still be finishing.
+ await until(async()=>{
+  await wake(startAll,at+60000);
+  return sends.length>=3;
+ },'each starting mode sends once');
+ assert.equal(sends.length,3);
  await until(async()=>(await state(startAll,'oni_hard')).ack===1&&
   (await state(startAll,'normal')).failures===1&&(await state(startAll,'hard')).failures===1,'unaffected mode accepted; overloaded modes wait');
  await startAll.evaluate(()=>Object.defineProperty(navigator,'onLine',{value:false,configurable:true}));
@@ -193,8 +199,11 @@ try{
  await Promise.all([wake(again,at+659999),wake(alongside,at+659999)]);
  await new Promise(r=>setTimeout(r,150));
  assert.equal(sends.length,3);
- await Promise.all([wake(again,at+660000),wake(alongside,at+660000)]);
- await until(()=>sends.length===5,'only the two overloaded modes resume at expiry');
+ await until(async()=>{
+  await Promise.all([wake(again,at+660000),wake(alongside,at+660000)]);
+  return sends.length>=5;
+ },'only the two overloaded modes resume at expiry');
+ assert.equal(sends.length,5);
  for(const mode of ['normal','hard']){
   const retry=sends.filter(p=>p.p_mode===mode);
   assert.deepEqual(retry[0],retry[1]);
