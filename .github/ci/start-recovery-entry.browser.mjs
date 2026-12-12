@@ -108,7 +108,9 @@ try{
   if(u.pathname==='/ranking.js')return r.fulfill({contentType:'text/javascript',body:reader});
   return r.fulfill({contentType:'text/html',body:'<script src="/ranking.js"></script>'});
  });
- await compat.addInitScript(()=>{
+ await compat.addInitScript(at=>{
+   const elapsed=location.search==='?headers'?0:location.search==='?body'?60000:120000;
+   Date.now=()=>at+elapsed;
   Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:undefined});
   let fired=0;
   const nativeTimer=window.setTimeout;
@@ -126,7 +128,7 @@ try{
    }));
    return Response.json(true);
   };
- });
+ },at);
  const slow=await compat.newPage();
  await slow.goto(origin+'/?headers');
  const original=await slow.evaluate(()=>JungleRanking.start('normal',''));
@@ -179,8 +181,14 @@ try{
  await startAll.evaluate(modes=>modes.forEach(mode=>JungleRanking.start(mode,'')),modes);
  for(const mode of modes)await until(async()=>{await startAll.evaluate(()=>dispatchEvent(new Event('online')));return (await state(startAll,mode).catch(()=>null))?.last===1;},'start queue persists '+mode);
  const wake=(p,time)=>p.evaluate(t=>{fixtureNow=t;dispatchEvent(new Event('online'));},time);
- await wake(startAll,at+60000);
- await until(()=>sends.length===3,'each starting mode sends once');
+ assert.equal(sends.length,0,'batch sends nothing before its due time');
+ // Intervals are disabled in this fixture. Drain the fake lifecycle at the
+ // same deadline: the previous asynchronous pump may still be finishing.
+ await until(async()=>{
+  await wake(startAll,at+60000);
+  return sends.length>=3;
+ },'each starting mode sends once');
+ assert.equal(sends.length,3);
  await until(async()=>(await state(startAll,'oni_hard')).ack===1&&
   (await state(startAll,'normal')).failures===1&&(await state(startAll,'hard')).failures===1,'unaffected mode accepted; overloaded modes wait');
  await startAll.evaluate(()=>Object.defineProperty(navigator,'onLine',{value:false,configurable:true}));
@@ -191,8 +199,11 @@ try{
  await Promise.all([wake(again,at+659999),wake(alongside,at+659999)]);
  await new Promise(r=>setTimeout(r,150));
  assert.equal(sends.length,3);
- await Promise.all([wake(again,at+660000),wake(alongside,at+660000)]);
- await until(()=>sends.length===5,'only the two overloaded modes resume at expiry');
+ await until(async()=>{
+  await Promise.all([wake(again,at+660000),wake(alongside,at+660000)]);
+  return sends.length>=5;
+ },'only the two overloaded modes resume at expiry');
+ assert.equal(sends.length,5);
  for(const mode of ['normal','hard']){
   const retry=sends.filter(p=>p.p_mode===mode);
   assert.deepEqual(retry[0],retry[1]);
@@ -350,4 +361,70 @@ const held=new Promise(resolve=>{unblock=resolve;});
  await reopen.evaluate(()=>{dispatchEvent(new Event('online'));dispatchEvent(new Event('pageshow'));});
  assert.deepEqual(coldCalls,[coldRun]);
  await denied.close();
+
+ // No online/page-show event occurs after two headerless overload responses.
+ // Drive only the retry timer that the original legacy sender must install.
+ for(const status of [503,429]){
+   const ctx=await browser.newContext({serviceWorkers:'block'});
+   try{
+     await ctx.addInitScript(({at,status,rpc})=>{
+       window.clock=at;
+       window.calls=[];
+       window.autoTimers=new Map();
+       let id=-1;
+       Date.now=()=>window.clock;
+       const set=window.setTimeout,clear=window.clearTimeout;
+       window.setTimeout=(cb,delay,...args)=>{
+         if(delay<60000)return set(cb,delay,...args);
+         const key=id--;
+         window.autoTimers.set(key,{due:window.clock+delay,run:()=>cb(...args)});
+         return key;
+       };
+       window.clearTimeout=key=>key<0?window.autoTimers.delete(key):clear(key);
+       window.advance=t=>{
+         window.clock=t;
+         for(const [key,alarm] of [...window.autoTimers]){
+           if(alarm.due>t)continue;
+           window.autoTimers.delete(key);alarm.run();
+         }
+       };
+       const timer=window.setInterval;
+       window.setInterval=(fn,ms,...args)=>ms===5000?0:timer(fn,ms,...args);
+       window.fetch=async(input,init)=>{
+         const url=new URL(input);
+         if(url.origin!==rpc||url.pathname!=='/rest/v1/rpc/junglegym_start_v1')throw Error('unexpected request');
+         const body=JSON.parse(init.body);
+         window.calls.push({at:window.clock,body});
+         const onMode=window.calls.filter(call=>call.body.p_mode===body.p_mode).length;
+         return body.p_mode==='normal'&&onMode<=2?new Response('busy',{status}):Response.json(true);
+       };
+     },{at,status,rpc:isolatedRpc});
+     await ctx.route('**/*',r=>{
+       const u=new URL(r.request().url());
+       if(u.origin!==origin)return r.abort();
+       if(u.pathname==='/ranking.js')return r.fulfill({contentType:'text/javascript',body:reader});
+       if(u.pathname==='/outbox.js')return r.fulfill({contentType:'text/javascript',body:outbox});
+       return r.fulfill({contentType:'text/html',body:'<script src="/outbox.js"></script><script src="/ranking.js"></script>'});
+     });
+     const page=await ctx.newPage();
+     await page.goto(origin+'/headerless');
+     const run=await page.evaluate(()=>JungleRanking.start('normal',''));
+     const deadlines=p=>p.evaluate(()=>[...window.autoTimers.values()].map(x=>x.due));
+     await until(async()=>(await deadlines(page)).includes(at+60000),'first retry must be scheduled without browser events');
+     const other=await page.evaluate(()=>JungleRanking.start('hard',''));
+     await until(()=>page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='hard').length===1),'unaffected mode must not wait');
+     await page.evaluate(t=>window.advance(t),at+59999);
+     assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='normal').length),1);
+     await page.evaluate(t=>window.advance(t),at+60000);
+     await until(async()=>(await deadlines(page)).includes(at+180000),'second transient response doubles the delay');
+     await page.evaluate(t=>window.advance(t),at+179999);
+     assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='normal').length),2);
+     await page.evaluate(t=>window.advance(t),at+180000);
+     await until(()=>page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='normal').length===3),'third attempt should reach the recovered transport');
+     assert.deepEqual(await page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='normal')),[at,at+60000,at+180000].map(time=>({at:time,body:run})));
+     await until(()=>page.evaluate(id=>localStorage.getItem('jungle_gym_tag_ranking_pending_v1:'+id+':start')===null,run.p_run_id),'consume only the acknowledged receipt');
+     assert.deepEqual(await page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='hard')),[{at,body:other}]);
+     console.log(engine+': legacy HTTP '+status+' without Retry-After retries at 60/120s without a lifecycle event');
+   }finally{await ctx.close();}
+ }
 }finally{releaseReceipts();await browser.close();}
