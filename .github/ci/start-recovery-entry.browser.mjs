@@ -384,7 +384,8 @@ const held=new Promise(resolve=>{unblock=resolve;});
          if(url.origin!==rpc||url.pathname!=='/rest/v1/rpc/junglegym_start_v1')throw Error('unexpected request');
          const body=JSON.parse(init.body);
          window.calls.push({at:window.clock,body});
-         return window.calls.length<=2?new Response('busy',{status}):Response.json(true);
+         const onMode=window.calls.filter(call=>call.body.p_mode===body.p_mode).length;
+         return body.p_mode==='normal'&&onMode<=2?new Response('busy',{status}):Response.json(true);
        };
      },{at,status,rpc:isolatedRpc});
      await ctx.route('**/*',r=>{
@@ -399,16 +400,19 @@ const held=new Promise(resolve=>{unblock=resolve;});
      const run=await page.evaluate(()=>JungleRanking.start('normal',''));
      const deadlines=p=>p.evaluate(()=>[...window.autoTimers.values()].map(x=>x.due));
      await until(async()=>(await deadlines(page)).includes(at+60000),'first retry must be scheduled without browser events');
+     const other=await page.evaluate(()=>JungleRanking.start('hard',''));
+     await until(()=>page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='hard').length===1),'unaffected mode must not wait');
      await page.evaluate(t=>window.advance(t),at+59999);
-     assert.equal(await page.evaluate(()=>window.calls.length),1);
+     assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='normal').length),1);
      await page.evaluate(t=>window.advance(t),at+60000);
      await until(async()=>(await deadlines(page)).includes(at+180000),'second transient response doubles the delay');
      await page.evaluate(t=>window.advance(t),at+179999);
-     assert.equal(await page.evaluate(()=>window.calls.length),2);
+     assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='normal').length),2);
      await page.evaluate(t=>window.advance(t),at+180000);
-     await until(()=>page.evaluate(()=>window.calls.length===3),'third attempt should reach the recovered transport');
-     assert.deepEqual(await page.evaluate(()=>window.calls),[at,at+60000,at+180000].map(time=>({at:time,body:run})));
+     await until(()=>page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='normal').length===3),'third attempt should reach the recovered transport');
+     assert.deepEqual(await page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='normal')),[at,at+60000,at+180000].map(time=>({at:time,body:run})));
      await until(()=>page.evaluate(id=>localStorage.getItem('jungle_gym_tag_ranking_pending_v1:'+id+':start')===null,run.p_run_id),'consume only the acknowledged receipt');
+     assert.deepEqual(await page.evaluate(()=>window.calls.filter(x=>x.body.p_mode==='hard')),[{at,body:other}]);
      console.log(engine+': legacy HTTP '+status+' without Retry-After retries at 60/120s without a lifecycle event');
    }finally{await ctx.close();}
  }
