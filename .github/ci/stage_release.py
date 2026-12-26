@@ -32,8 +32,14 @@ def prepare(source, output):
             tar.addfile(member, io.BytesIO(data))
     archive = stream.getvalue()
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        reloaded = {member.name.removeprefix("./"): tar.extractfile(member).read()
-                    for member in tar if member.isfile()}
+        reloaded = {}
+        for member in tar:
+            if not member.isfile():
+                raise ValueError("release archive must contain only regular files")
+            name = member.name.removeprefix("./")
+            if name in reloaded:
+                raise ValueError(f"duplicate release archive member: {name}")
+            reloaded[name] = tar.extractfile(member).read()
     if files != reloaded:
         raise ValueError("packaged bytes do not match the verified snapshot")
     with Path(output).open("xb") as f:

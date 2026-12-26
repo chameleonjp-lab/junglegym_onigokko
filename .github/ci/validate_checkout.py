@@ -17,7 +17,14 @@ def verify_identity(root, commit):
 
 def verify_tree(root, commit, tar_path):
     with tarfile.open(tar_path) as tar:
-        actual = {m.name.removeprefix("./"):tar.extractfile(m).read() for m in tar if m.isfile()}
+        actual = {}
+        for m in tar:
+            if not m.isfile():
+                raise ValueError("artifact must contain only regular files")
+            name = m.name.removeprefix("./")
+            if name in actual:
+                raise ValueError(f"duplicate artifact member: {name}")
+            actual[name] = tar.extractfile(m).read()
     raw = git(root, "ls-tree", "-rz", commit, "--", *sorted(REQUIRED | OPTIONAL))
     entries = {}
     for item in raw.split(b"\0"):
