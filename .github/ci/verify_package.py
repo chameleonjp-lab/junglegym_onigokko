@@ -3,8 +3,8 @@ from pathlib import PurePosixPath
 from urllib.parse import urlsplit, urljoin
 import sys, json, io, zipfile, tarfile, subprocess
 
-GAME = "https://chameleonjp-lab.github.io/junglegym_onigokko/"
-RANKING = "https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=junglegym_onigokko"
+GAME = "https://chameleonjp.com/junglegym_onigokko/"
+RANKING = "https://chameleonjp.com/chameleonjp_lab/ranking.html?game=junglegym_onigokko"
 REQUIRED = {"index.html", "ranking-manifest.json", "assets/css/game.css", "assets/js/game.js",
             "assets/js/language.js", "assets/js/ranking.js", "assets/js/start-receipt-outbox.js",
             "assets/vendor/three-r128.min.js",
@@ -63,7 +63,7 @@ def verify(files):
         p=subprocess.run(["node","--check"],input=files[name],capture_output=True)
         if p.returncode: raise ValueError("invalid JavaScript: "+name)
     manifest=json.loads(files["ranking-manifest.json"])
-    if manifest.get("canonical_url")!=GAME or manifest.get("game_id")!="junglegym_onigokko":
+    if manifest.get("canonical_url")!="https://chameleonjp-lab.github.io/junglegym_onigokko/" or manifest.get("game_id")!="junglegym_onigokko":
         raise ValueError("manifest identity changed")
     entries=manifest["ranking_entries"]
     expected={"normal":["timeout"],"hard":["timeout"],"oni_hard":["timeout","caught_max","fall_max"]}
